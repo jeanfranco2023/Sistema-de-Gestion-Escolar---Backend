@@ -12,6 +12,7 @@ import com.colegio.shuji.curriculo.application.dto.in.CrearAreaRequestDto;
 import com.colegio.shuji.curriculo.application.dto.in.CrearBloqueRequestDto;
 import com.colegio.shuji.curriculo.application.dto.in.CrearCompetenciaRequestDto;
 import com.colegio.shuji.curriculo.application.dto.out.AreaCurricularResponseDto;
+import com.colegio.shuji.curriculo.application.dto.out.AsignacionDocenteDetalleDto;
 import com.colegio.shuji.curriculo.application.dto.out.AsignacionDocenteResponseDto;
 import com.colegio.shuji.curriculo.application.dto.out.BloqueHorarioResponseDto;
 import com.colegio.shuji.curriculo.application.dto.out.CompetenciaResponseDto;
@@ -99,6 +100,15 @@ public class CurriculoService implements GestionarCurriculoUseCase, AsignarCarga
             .filter(a -> anioId == null || anioId.equals(a.getAnioLectivoId()))
             .toList();
     return lista.stream().map(mapper::toResponse).toList();
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public List<AsignacionDocenteDetalleDto> listarAsignacionesDetalle(Short anioId) {
+    boolean esGestion = actor.tieneRol("DIRECCION") || actor.tieneRol("ADMINISTRADOR");
+    Long docenteId = esGestion ? null : actor.usuarioId();
+    String clave = "asig-detalle:" + (anioId == null ? "all" : anioId) + ":" + (docenteId == null ? "all" : docenteId);
+    return obtenerCache(clave, () -> asignaciones.listarDetalleVista(anioId, docenteId).orElseGet(List::of));
   }
 
   @Transactional(readOnly = true)

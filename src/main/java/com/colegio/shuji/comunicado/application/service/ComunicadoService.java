@@ -96,16 +96,7 @@ public class ComunicadoService
       vinculosMap.getOrDefault(m.getEstudianteId(), List.of()).forEach(v -> ids.add(v.getApoderadoId()));
     }
     exigir(!ids.isEmpty(), "No hay destinatarios para el filtro seleccionado");
-    for (Long id : ids) {
-      var d =
-          ComunicadoDestinatario.builder()
-              .comunicadoId(c.getId())
-              .apoderadoId(id)
-              .leido(false)
-              .acuseConfirmado(false)
-              .build();
-      destinatarios.guardar(d);
-    }
+    destinatarios.guardarLote(c.getId(), ids);
     return mapper.toResponse(c);
   }
 

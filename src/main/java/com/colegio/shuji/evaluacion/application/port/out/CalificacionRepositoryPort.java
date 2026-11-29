@@ -39,6 +39,13 @@ public interface CalificacionRepositoryPort {
 
   List<CalificacionCneb> buscarPorAsignacionYPeriodo(Long asigId, Short periodoId);
 
+  default List<CalificacionCneb> buscarPorAsignacionPeriodoYCompetencia(
+      Long asigId, Short periodoId, Short competenciaId) {
+    return buscarPorAsignacionYPeriodo(asigId, periodoId).stream()
+        .filter(c -> java.util.Objects.equals(c.getCompetenciaId(), competenciaId))
+        .toList();
+  }
+
   default List<CalificacionCneb> buscarPorAnioYPeriodo(Short anioId, Short periodoId) {
     return buscarPorAnioLectivoId(anioId).stream()
         .filter(c -> java.util.Objects.equals(c.getPeriodoAcademicoId(), periodoId))

@@ -4,6 +4,8 @@ import com.colegio.shuji.comunicado.application.port.out.DestinatarioRepositoryP
 import com.colegio.shuji.comunicado.domain.model.ComunicadoDestinatario;
 import com.colegio.shuji.comunicado.infrastructure.repository.JpaDestinatarioRepository;
 import jakarta.persistence.EntityManager;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +20,17 @@ public class DestinatarioRepositoryAdapter implements DestinatarioRepositoryPort
   private final ComunicadoDestinatarioPersistenceMapper mapper;
   private final EntityManager entityManager;
   private final com.colegio.shuji.config.persistence.SupabaseAuditInterceptor auditoria;
+
+  @Override
+  public void guardarLote(Long comunicadoId, Collection<Long> apoderadoIds) {
+    if (comunicadoId == null || apoderadoIds == null || apoderadoIds.isEmpty()) return;
+    auditoria.syncCurrentUserFromSecurityContext();
+    var lista = new ArrayList<>(apoderadoIds);
+    for (int i = 0; i < lista.size(); i += 500) {
+      repository.insertarLoteParaApoderados(
+          comunicadoId, lista.subList(i, Math.min(i + 500, lista.size())));
+    }
+  }
 
   public ComunicadoDestinatario guardar(ComunicadoDestinatario valor) {
     auditoria.syncCurrentUserFromSecurityContext();

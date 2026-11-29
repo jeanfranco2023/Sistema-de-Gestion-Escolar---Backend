@@ -83,6 +83,14 @@ public class MatriculaRepositoryAdapter implements MatriculaRepositoryPort {
     return repository.buscarPorSeccionId(valor).stream().map(mapper::toDomain).toList();
   }
 
+  @Override
+  @Transactional(readOnly = true)
+  public List<Matricula> buscarMatriculadasPorSeccionYAnio(Integer seccionId, Short anioId) {
+    return repository.buscarMatriculadasPorSeccionYAnio(seccionId, anioId).stream()
+        .map(mapper::toDomain)
+        .toList();
+  }
+
   public List<Matricula> buscarPorSeccionIds(Collection<Integer> ids) {
     if (ids == null || ids.isEmpty()) return List.of();
     return repository.buscarPorSeccionIds(ids).stream().map(mapper::toDomain).toList();

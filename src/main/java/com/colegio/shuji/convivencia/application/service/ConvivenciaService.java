@@ -53,9 +53,10 @@ public class ConvivenciaService implements RegistrarIncidenciaUseCase, Gestionar
     autorizarConsulta();
     if (actor.tieneRol("TUTOR")) {
       var ids = matriculasAsignadasDelTutor().stream().map(Matricula::getId).toList();
-      return conNombres(incidencias.buscarPorMatriculaIds(ids));
+      if (ids.isEmpty()) return List.of();
+      return incidencias.listarDetalleVista(ids).orElseGet(() -> conNombres(incidencias.buscarPorMatriculaIds(ids)));
     }
-    return conNombres(incidencias.listar());
+    return incidencias.listarDetalleVista(null).orElseGet(() -> conNombres(incidencias.listar()));
   }
 
   public IncidenciaResponseDto registrar(RegistrarIncidenciaRequestDto r) {

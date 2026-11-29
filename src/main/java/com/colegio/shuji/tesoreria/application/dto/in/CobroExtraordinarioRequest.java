@@ -40,4 +40,15 @@ public final class CobroExtraordinarioRequest {
 
   public record ConfirmarAdelanto(
       @NotEmpty @Size(max = 60) List<@NotNull @Positive Long> obligacionPagoIds) {}
+
+  public record Masivo(
+      @NotBlank String tipo,
+      Short conceptoId,
+      @NotBlank String alcance,
+      @NotNull @Positive Short anioLectivoId,
+      Short nivelId,
+      Short gradoId,
+      Integer seccionId,
+      List<@NotNull @Positive Long> matriculaIds,
+      @NotNull LocalDate vencimiento) {}
 }

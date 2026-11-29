@@ -1,8 +1,10 @@
 package com.colegio.shuji.curriculo.infrastructure.adapter;
 
+import com.colegio.shuji.curriculo.application.dto.out.AsignacionDocenteDetalleDto;
 import com.colegio.shuji.curriculo.application.port.out.AsignacionRepositoryPort;
 import com.colegio.shuji.curriculo.domain.model.AsignacionDocente;
 import com.colegio.shuji.curriculo.infrastructure.repository.JpaAsignacionRepository;
+import com.colegio.shuji.curriculo.infrastructure.repository.JpaVistaAsignacionDetalleRepository;
 import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.Optional;
@@ -15,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class AsignacionRepositoryAdapter implements AsignacionRepositoryPort {
   private final JpaAsignacionRepository repository;
+  private final JpaVistaAsignacionDetalleRepository vistaDetalle;
   private final AsignacionDocentePersistenceMapper mapper;
   private final EntityManager entityManager;
   private final com.colegio.shuji.config.persistence.SupabaseAuditInterceptor auditoria;
@@ -74,5 +77,12 @@ public class AsignacionRepositoryAdapter implements AsignacionRepositoryPort {
 
   public List<AsignacionDocente> buscarPorAreaCurricularId(Short valor) {
     return repository.buscarPorAreaCurricularId(valor).stream().map(mapper::toDomain).toList();
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public Optional<List<AsignacionDocenteDetalleDto>> listarDetalleVista(
+      Short anioId, Long docenteUsuarioId) {
+    return Optional.of(vistaDetalle.listarDetalle(anioId, docenteUsuarioId));
   }
 }

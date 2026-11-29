@@ -9,6 +9,11 @@ import java.util.Optional;
 public interface ObligacionRepositoryPort {
   ObligacionPago guardar(ObligacionPago valor);
 
+  default List<ObligacionPago> guardarTodos(Collection<ObligacionPago> valores) {
+    if (valores == null || valores.isEmpty()) return List.of();
+    return valores.stream().map(this::guardar).toList();
+  }
+
   Optional<ObligacionPago> buscarPorId(Long id);
 
   Optional<ObligacionPago> bloquearPorId(Long id);

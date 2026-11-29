@@ -1,5 +1,6 @@
 package com.colegio.shuji.curriculo.application.port.out;
 
+import com.colegio.shuji.curriculo.application.dto.out.AsignacionDocenteDetalleDto;
 import com.colegio.shuji.curriculo.domain.model.AsignacionDocente;
 import java.util.List;
 import java.util.Optional;
@@ -22,4 +23,9 @@ public interface AsignacionRepositoryPort {
   List<AsignacionDocente> buscarPorNivelId(Short valor);
 
   List<AsignacionDocente> buscarPorAreaCurricularId(Short valor);
+
+  default Optional<List<AsignacionDocenteDetalleDto>> listarDetalleVista(
+      Short anioId, Long docenteUsuarioId) {
+    return Optional.empty();
+  }
 }

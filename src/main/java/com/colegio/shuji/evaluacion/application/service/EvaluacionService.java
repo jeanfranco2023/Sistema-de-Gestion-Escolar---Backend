@@ -57,13 +57,11 @@ public class EvaluacionService
     var competencia = requerido(competencias.buscarPorId(competenciaId));
     exigir(asignacion.getAnioLectivoId().equals(periodo.getAnioLectivoId())
         && asignacion.getAreaCurricularId().equals(competencia.getAreaId()), "Periodo o competencia incompatible");
-    var notas = calificaciones.buscarPorAsignacionYPeriodo(asignacionDocenteId, periodoAcademicoId).stream()
-        .filter(c -> c.getCompetenciaId().equals(competenciaId))
+    var notas = calificaciones.buscarPorAsignacionPeriodoYCompetencia(
+            asignacionDocenteId, periodoAcademicoId, competenciaId).stream()
         .collect(Collectors.toMap(CalificacionCneb::getMatriculaId, Function.identity(), (a, b) -> a));
-    var matriculasActivas = matriculas.buscarPorSeccionId(asignacion.getSeccionId()).stream()
-        .filter(m -> m.getEstadoMatricula() == EstadoMatricula.MATRICULADO
-            && m.getAnioLectivoId().equals(asignacion.getAnioLectivoId()))
-        .toList();
+    var matriculasActivas = matriculas.buscarMatriculadasPorSeccionYAnio(
+        asignacion.getSeccionId(), asignacion.getAnioLectivoId());
     var estudiantesPorId = estudiantes.buscarPorIds(
             matriculasActivas.stream().map(Matricula::getEstudianteId).distinct().toList()).stream()
         .collect(Collectors.toMap(com.colegio.shuji.matricula.domain.model.Estudiante::getId,
@@ -75,7 +73,8 @@ public class EvaluacionService
               estudiantesPorId.getOrDefault(m.getEstudianteId(), "Estudiante sin datos"), competenciaId,
               nota == null ? null : nota.getCalificacionCualitativa(),
               nota == null ? null : nota.getConclusionDescriptiva(),
-              nota == null ? false : nota.necesitaRefuerzo());
+              nota == null ? false : nota.necesitaRefuerzo(),
+              nota != null && Boolean.TRUE.equals(nota.getSugerenciaIaUtilizada()));
         }).toList();
   }
 
@@ -188,7 +187,7 @@ public class EvaluacionService
   public EstudiantesEnRiesgoResponseDto riesgo(Short periodoId) {
     return new EstudiantesEnRiesgoResponseDto(
         periodoId,
-        calificaciones.buscarPorPeriodoAcademicoId(periodoId).stream()
+        calificaciones.buscarRiesgosPorPeriodo(periodoId).stream()
             .filter(c -> c.necesitaRefuerzo()
                 || c.getCalificacionCualitativa() == com.colegio.shuji.evaluacion.domain.enums.CalificacionCualitativa.B)
             .filter(c -> actor.tieneRol("DIRECCION")

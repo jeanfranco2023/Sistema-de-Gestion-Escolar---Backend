@@ -33,6 +33,16 @@ public interface JpaMatriculaRepository extends JpaRepository<MatriculaEntity, L
   @Query("select e from MatriculaEntity e where e.seccionId = :valor order by e.id")
   List<MatriculaEntity> buscarPorSeccionId(@Param("valor") Integer valor);
 
+  @Query("""
+      select e from MatriculaEntity e
+      where e.seccionId = :seccionId
+        and e.anioLectivoId = :anioId
+        and e.estadoMatricula = com.colegio.shuji.matricula.domain.enums.EstadoMatricula.MATRICULADO
+      order by e.id
+      """)
+  List<MatriculaEntity> buscarMatriculadasPorSeccionYAnio(
+      @Param("seccionId") Integer seccionId, @Param("anioId") Short anioId);
+
   @Query("select e from MatriculaEntity e where e.seccionId in :ids order by e.id")
   List<MatriculaEntity> buscarPorSeccionIds(@Param("ids") Collection<Integer> ids);
 

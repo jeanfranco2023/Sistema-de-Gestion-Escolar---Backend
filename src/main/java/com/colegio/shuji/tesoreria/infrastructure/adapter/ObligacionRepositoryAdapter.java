@@ -38,6 +38,16 @@ public class ObligacionRepositoryAdapter implements ObligacionRepositoryPort {
     return mapper.toDomain(entity);
   }
 
+  @Override
+  public List<ObligacionPago> guardarTodos(Collection<ObligacionPago> valores) {
+    if (valores == null || valores.isEmpty()) return List.of();
+    auditoria.syncCurrentUserFromSecurityContext();
+    var entidades = valores.stream().map(mapper::toEntity).toList();
+    var guardadas = repository.saveAll(entidades);
+    repository.flush();
+    return guardadas.stream().map(mapper::toDomain).toList();
+  }
+
   public Optional<ObligacionPago> buscarPorId(Long id) {
     return repository.findById(id).map(mapper::toDomain);
   }

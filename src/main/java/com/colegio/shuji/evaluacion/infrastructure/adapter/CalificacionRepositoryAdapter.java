@@ -105,6 +105,14 @@ public class CalificacionRepositoryAdapter implements CalificacionRepositoryPort
   }
 
   @Override
+  public List<CalificacionCneb> buscarPorAsignacionPeriodoYCompetencia(
+      Long asigId, Short periodoId, Short competenciaId) {
+    return repository.buscarPorAsignacionPeriodoYCompetencia(asigId, periodoId, competenciaId).stream()
+        .map(mapper::toDomain)
+        .toList();
+  }
+
+  @Override
   public List<CalificacionCneb> buscarPorAnioYPeriodo(Short anioId, Short periodoId) {
     return repository.buscarPorAnioYPeriodo(anioId, periodoId).stream().map(mapper::toDomain).toList();
   }

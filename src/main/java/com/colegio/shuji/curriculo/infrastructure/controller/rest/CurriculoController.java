@@ -6,6 +6,7 @@ import com.colegio.shuji.curriculo.application.dto.in.CrearBloqueRequestDto;
 import com.colegio.shuji.curriculo.application.dto.in.CrearCompetenciaRequestDto;
 import com.colegio.shuji.curriculo.application.dto.in.ReasignarDocenteRequestDto;
 import com.colegio.shuji.curriculo.application.dto.out.AreaCurricularResponseDto;
+import com.colegio.shuji.curriculo.application.dto.out.AsignacionDocenteDetalleDto;
 import com.colegio.shuji.curriculo.application.dto.out.AsignacionDocenteResponseDto;
 import com.colegio.shuji.curriculo.application.dto.out.BloqueHorarioResponseDto;
 import com.colegio.shuji.curriculo.application.dto.out.CompetenciaResponseDto;
@@ -106,5 +107,12 @@ public class CurriculoController {
   public List<AsignacionDocenteResponseDto> listarAsignaciones(
       @RequestParam(required = false) Short anioId) {
     return carga.listarAsignaciones(anioId);
+  }
+
+  @GetMapping("/asignaciones/detalle")
+  @PreAuthorize("hasAnyRole('DIRECCION','ADMINISTRADOR','DOCENTE')")
+  public List<AsignacionDocenteDetalleDto> listarAsignacionesDetalle(
+      @RequestParam(required = false) Short anioId) {
+    return carga.listarAsignacionesDetalle(anioId);
   }
 }

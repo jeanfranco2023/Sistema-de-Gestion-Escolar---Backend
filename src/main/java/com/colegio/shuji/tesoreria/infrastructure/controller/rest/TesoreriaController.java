@@ -127,6 +127,14 @@ public class TesoreriaController {
     return cronograma.generarObligacionMatricula(r);
   }
 
+  @PostMapping("/obligaciones/masivo")
+  @PreAuthorize("hasAnyRole('DIRECCION','SECRETARIA','ADMINISTRADOR')")
+  @Operation(summary = "tesoreria.generarObligacionesMasivas")
+  public TesoreriaService.ResultadoGeneracionMasiva generarObligacionesMasivas(
+      @Valid @RequestBody CobroExtraordinarioRequest.Masivo r) {
+    return extraordinarios.generarObligacionesMasivas(r);
+  }
+
   @GetMapping("/obligaciones")
   @PreAuthorize("hasAnyRole('DIRECCION','ADMINISTRADOR','SECRETARIA')")
   @Operation(summary = "cronograma.obligacionesMatricula")

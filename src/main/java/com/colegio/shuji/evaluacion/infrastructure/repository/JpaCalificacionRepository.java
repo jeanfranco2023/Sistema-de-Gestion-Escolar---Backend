@@ -46,6 +46,12 @@ public interface JpaCalificacionRepository extends JpaRepository<CalificacionCne
   @Query("select e from CalificacionCnebEntity e where e.asignacionDocenteId = :asigId and e.periodoAcademicoId = :periodoId order by e.id")
   List<CalificacionCnebEntity> buscarPorAsignacionYPeriodo(@Param("asigId") Long asigId, @Param("periodoId") Short periodoId);
 
+  @Query("select e from CalificacionCnebEntity e where e.asignacionDocenteId = :asigId and e.periodoAcademicoId = :periodoId and e.competenciaId = :compId order by e.id")
+  List<CalificacionCnebEntity> buscarPorAsignacionPeriodoYCompetencia(
+      @Param("asigId") Long asigId,
+      @Param("periodoId") Short periodoId,
+      @Param("compId") Short compId);
+
   @Query("select e from CalificacionCnebEntity e where e.anioLectivoId = :anioId and e.periodoAcademicoId = :periodoId order by e.id")
   List<CalificacionCnebEntity> buscarPorAnioYPeriodo(@Param("anioId") Short anioId, @Param("periodoId") Short periodoId);
 

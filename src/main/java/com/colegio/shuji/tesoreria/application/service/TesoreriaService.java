@@ -4,6 +4,12 @@ import static com.colegio.shuji.shared.domain.model.Reglas.exigir;
 import static com.colegio.shuji.shared.domain.model.Reglas.requerido;
 
 import com.colegio.shuji.academico.application.port.out.AnioLectivoRepositoryPort;
+import com.colegio.shuji.academico.application.port.out.GradoRepositoryPort;
+import com.colegio.shuji.academico.application.port.out.NivelRepositoryPort;
+import com.colegio.shuji.academico.application.port.out.SeccionRepositoryPort;
+import com.colegio.shuji.academico.domain.model.Grado;
+import com.colegio.shuji.academico.domain.model.Nivel;
+import com.colegio.shuji.academico.domain.model.Seccion;
 import com.colegio.shuji.matricula.application.port.out.ApoderadoRepositoryPort;
 import com.colegio.shuji.matricula.application.port.out.EstudianteApoderadoRepositoryPort;
 import com.colegio.shuji.matricula.application.port.out.MatriculaRepositoryPort;
@@ -74,6 +80,15 @@ public class TesoreriaService
 
   @org.springframework.beans.factory.annotation.Value("${integraciones.pagos.mercadopago.sandbox:false}")
   private boolean mercadoPagoSandbox;
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private SeccionRepositoryPort secciones;
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private GradoRepositoryPort grados;
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private NivelRepositoryPort niveles;
 
   @Transactional(readOnly = true)
   public List<ConceptoCobroResponseDto> listarConceptos() {
@@ -155,7 +170,20 @@ public class TesoreriaService
     return mapper.toResponse(conceptos.guardar(pension));
   }
 
-  public record MatriculaParaCobro(Long id, String estudiante, Integer anio) {}
+  public record MatriculaParaCobro(
+      Long id,
+      String estudiante,
+      Integer anio,
+      Short anioLectivoId,
+      Short nivelId,
+      String nivelNombre,
+      Short gradoId,
+      String gradoNombre,
+      Integer seccionId,
+      String seccionLetra,
+      String dni) {}
+
+  public record ResultadoGeneracionMasiva(int generadas, int omitidas, int totalEvaluadas) {}
 
   @Transactional(readOnly = true)
   public List<MatriculaParaCobro> matriculasParaCobro() {
@@ -163,11 +191,126 @@ public class TesoreriaService
         .collect(java.util.stream.Collectors.toMap(a -> a.getId(), a -> a.getAnio().intValue()));
     var vigentes = matriculas.listar().stream()
         .filter(m -> m.estaMatriculado() && abiertos.containsKey(m.getAnioLectivoId())).toList();
-    var nombres = estudiantes.buscarPorIds(vigentes.stream().map(m -> m.getEstudianteId()).distinct().toList())
-        .stream().collect(java.util.stream.Collectors.toMap(e -> e.getId(), e -> e.nombreCompleto()));
-    return vigentes.stream().filter(m -> nombres.containsKey(m.getEstudianteId()))
-        .map(m -> new MatriculaParaCobro(m.getId(), nombres.get(m.getEstudianteId()), abiertos.get(m.getAnioLectivoId())))
+    var estudiantesMap = estudiantes.buscarPorIds(vigentes.stream().map(m -> m.getEstudianteId()).distinct().toList())
+        .stream().collect(java.util.stream.Collectors.toMap(e -> e.getId(), java.util.function.Function.identity()));
+    var seccionesMap = secciones == null ? java.util.Map.<Integer, Seccion>of()
+        : secciones.listar().stream().collect(java.util.stream.Collectors.toMap(Seccion::getId, java.util.function.Function.identity()));
+    var gradosMap = grados == null ? java.util.Map.<Short, Grado>of()
+        : grados.listar().stream().collect(java.util.stream.Collectors.toMap(Grado::getId, java.util.function.Function.identity()));
+    var nivelesMap = niveles == null ? java.util.Map.<Short, Nivel>of()
+        : niveles.listar().stream().collect(java.util.stream.Collectors.toMap(Nivel::getId, java.util.function.Function.identity()));
+    return vigentes.stream().filter(m -> estudiantesMap.containsKey(m.getEstudianteId()))
+        .map(m -> {
+          var est = estudiantesMap.get(m.getEstudianteId());
+          var sec = m.getSeccionId() == null ? null : seccionesMap.get(m.getSeccionId());
+          var gra = sec == null ? null : gradosMap.get(sec.getGradoId());
+          var niv = sec == null ? null : nivelesMap.get(sec.getNivelId());
+          return new MatriculaParaCobro(
+              m.getId(),
+              est.nombreCompleto(),
+              abiertos.get(m.getAnioLectivoId()),
+              m.getAnioLectivoId(),
+              sec == null ? null : sec.getNivelId(),
+              niv == null ? null : niv.getNombre(),
+              sec == null ? null : sec.getGradoId(),
+              gra == null ? null : gra.getNombre(),
+              m.getSeccionId(),
+              sec == null ? null : sec.getLetra(),
+              est.getNumeroDocumento());
+        })
         .sorted(java.util.Comparator.comparing(MatriculaParaCobro::estudiante)).toList();
+  }
+
+  public ResultadoGeneracionMasiva generarObligacionesMasivas(CobroExtraordinarioRequest.Masivo r) {
+    var anio = requerido(anios.buscarPorId(r.anioLectivoId()));
+    anio.verificarAbierto();
+    String tipoNorm = r.tipo().trim().toUpperCase(java.util.Locale.ROOT);
+    boolean esMatricula = "MATRICULA".equals(tipoNorm);
+    exigir(esMatricula || "EXTRAORDINARIO".equals(tipoNorm), "Tipo de obligación masiva inválido");
+
+    ConceptoCobro concepto;
+    if (esMatricula) {
+      var conceptosMatricula = conceptos.listar().stream()
+          .filter(c -> c.getTipoConcepto() == TipoConcepto.MATRICULA)
+          .toList();
+      exigir(conceptosMatricula.size() == 1, "Debe existir un único concepto de matrícula");
+      concepto = conceptosMatricula.getFirst();
+      exigir(concepto.getMontoSugerido() != null && concepto.getMontoSugerido().signum() > 0,
+          "El monto del concepto de matrícula debe ser positivo");
+    } else {
+      exigir(r.conceptoId() != null && r.conceptoId() > 0, "Debe seleccionar un concepto extraordinario");
+      concepto = requerido(conceptos.bloquearPorId(r.conceptoId()));
+      exigir(esExtraordinario(concepto.getTipoConcepto()) && concepto.isActivo(),
+          "El concepto extraordinario no está habilitado");
+    }
+
+    exigir(r.vencimiento().getYear() == anio.getAnio(),
+        "La fecha de vencimiento debe corresponder al año lectivo seleccionado");
+
+    String alcance = r.alcance().trim().toUpperCase(java.util.Locale.ROOT);
+    var candidatas = matriculas.buscarPorAnioLectivoId(r.anioLectivoId()).stream()
+        .filter(m -> m.estaMatriculado() && m.getSeccionId() != null)
+        .toList();
+
+    List<com.colegio.shuji.matricula.domain.model.Matricula> objetivo;
+    if ("SELECCION".equals(alcance)) {
+      var idsSel = r.matriculaIds() == null ? java.util.Set.<Long>of() : java.util.Set.copyOf(r.matriculaIds());
+      exigir(!idsSel.isEmpty(), "Debe seleccionar al menos un estudiante");
+      objetivo = candidatas.stream().filter(m -> idsSel.contains(m.getId())).toList();
+    } else if ("TODOS".equals(alcance)) {
+      objetivo = candidatas;
+    } else {
+      var seccionesMap = secciones == null ? java.util.Map.<Integer, Seccion>of()
+          : secciones.buscarPorAnioLectivoId(r.anioLectivoId()).stream()
+              .collect(java.util.stream.Collectors.toMap(Seccion::getId, java.util.function.Function.identity()));
+      objetivo = switch (alcance) {
+        case "NIVEL" -> {
+          exigir(r.nivelId() != null && r.nivelId() > 0, "Seleccione un nivel educativo");
+          yield candidatas.stream().filter(m -> {
+            var s = seccionesMap.get(m.getSeccionId());
+            return s != null && java.util.Objects.equals(s.getNivelId(), r.nivelId());
+          }).toList();
+        }
+        case "GRADO" -> {
+          exigir(r.gradoId() != null && r.gradoId() > 0, "Seleccione un grado");
+          yield candidatas.stream().filter(m -> {
+            var s = seccionesMap.get(m.getSeccionId());
+            return s != null && java.util.Objects.equals(s.getGradoId(), r.gradoId());
+          }).toList();
+        }
+        case "SECCION" -> {
+          exigir(r.seccionId() != null && r.seccionId() > 0, "Seleccione una sección");
+          yield candidatas.stream()
+              .filter(m -> java.util.Objects.equals(m.getSeccionId(), r.seccionId()))
+              .toList();
+        }
+        default -> throw new com.colegio.shuji.shared.domain.exception.BusinessException("Alcance masivo inválido");
+      };
+    }
+
+    exigir(!objetivo.isEmpty(), "No hay estudiantes matriculados para el alcance seleccionado");
+
+    var idsObjetivo = objetivo.stream().map(com.colegio.shuji.matricula.domain.model.Matricula::getId).toList();
+    var existentes = new java.util.HashSet<Long>();
+    for (int i = 0; i < idsObjetivo.size(); i += 500) {
+      var loteIds = idsObjetivo.subList(i, Math.min(i + 500, idsObjetivo.size()));
+      obligaciones.buscarPorMatriculaIds(loteIds).stream()
+          .filter(o -> java.util.Objects.equals(o.getConceptoId(), concepto.getId())
+              && (!esMatricula || o.getNumeroCuota() == 0))
+          .forEach(o -> existentes.add(o.getMatriculaId()));
+    }
+
+    var nuevas = new ArrayList<ObligacionPago>();
+    for (var mat : objetivo) {
+      if (existentes.contains(mat.getId())) continue;
+      nuevas.add(ObligacionPago.programar(mat.getId(), concepto, (short) 0, r.vencimiento()));
+    }
+    if (!nuevas.isEmpty()) {
+      for (int i = 0; i < nuevas.size(); i += 250) {
+        obligaciones.guardarTodos(nuevas.subList(i, Math.min(i + 250, nuevas.size())));
+      }
+    }
+    return new ResultadoGeneracionMasiva(nuevas.size(), objetivo.size() - nuevas.size(), objetivo.size());
   }
 
   public List<ObligacionResponseDto> generarCobrosExtraordinarios(CobroExtraordinarioRequest.Asignacion r) {

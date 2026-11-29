@@ -1,9 +1,11 @@
 package com.colegio.shuji.convivencia.infrastructure.adapter;
 
+import com.colegio.shuji.convivencia.application.dto.out.IncidenciaResponseDto;
 import com.colegio.shuji.convivencia.application.port.out.IncidenciaRepositoryPort;
 import com.colegio.shuji.convivencia.domain.enums.EstadoIncidencia;
 import com.colegio.shuji.convivencia.domain.model.IncidenciaConductual;
 import com.colegio.shuji.convivencia.infrastructure.repository.JpaIncidenciaRepository;
+import com.colegio.shuji.convivencia.infrastructure.repository.JpaVistaIncidenciaDetalleRepository;
 import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.Collection;
@@ -17,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class IncidenciaRepositoryAdapter implements IncidenciaRepositoryPort {
   private final JpaIncidenciaRepository repository;
+  private final JpaVistaIncidenciaDetalleRepository vistaDetalle;
   private final IncidenciaConductualPersistenceMapper mapper;
   private final EntityManager entityManager;
   private final com.colegio.shuji.config.persistence.SupabaseAuditInterceptor auditoria;
@@ -73,5 +76,17 @@ public class IncidenciaRepositoryAdapter implements IncidenciaRepositoryPort {
 
   public List<IncidenciaConductual> buscarPorEstado(EstadoIncidencia valor) {
     return repository.buscarPorEstado(valor).stream().map(mapper::toDomain).toList();
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public Optional<List<IncidenciaResponseDto>> listarDetalleVista(Collection<Long> matriculaIds) {
+    if (matriculaIds == null) {
+      return Optional.of(vistaDetalle.listarTodas());
+    }
+    if (matriculaIds.isEmpty()) {
+      return Optional.of(List.of());
+    }
+    return Optional.of(vistaDetalle.listarPorMatriculaIds(matriculaIds));
   }
 }

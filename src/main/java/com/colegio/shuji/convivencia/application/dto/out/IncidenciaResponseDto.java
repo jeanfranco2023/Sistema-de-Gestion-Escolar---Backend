@@ -16,4 +16,44 @@ public record IncidenciaResponseDto(
     Boolean requiereCitacion,
     EstadoIncidencia estado,
     @JsonProperty("createdAt") OffsetDateTime fechaCreacion,
-    String nombreEstudiante) {}
+    String nombreEstudiante,
+    Short anioLectivoId,
+    Short anio,
+    Short nivelId,
+    String nivelNombre,
+    Short gradoId,
+    String gradoNombre,
+    Integer seccionId,
+    String seccionLetra) {
+  public IncidenciaResponseDto(
+      Long id,
+      Long matriculaId,
+      LocalDate fechaIncidencia,
+      TipoFalta tipoFalta,
+      String descripcion,
+      Long reportadoPorUsuarioId,
+      Boolean requiereCitacion,
+      EstadoIncidencia estado,
+      OffsetDateTime fechaCreacion,
+      String nombreEstudiante) {
+    this(
+        id,
+        matriculaId,
+        fechaIncidencia,
+        tipoFalta,
+        descripcion,
+        reportadoPorUsuarioId,
+        requiereCitacion,
+        estado,
+        fechaCreacion,
+        nombreEstudiante,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null);
+  }
+}

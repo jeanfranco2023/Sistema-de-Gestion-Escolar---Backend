@@ -27,6 +27,15 @@ public interface MatriculaRepositoryPort {
 
   List<Matricula> buscarPorSeccionId(Integer valor);
 
+  default List<Matricula> buscarMatriculadasPorSeccionYAnio(Integer seccionId, Short anioId) {
+    return buscarPorSeccionId(seccionId).stream()
+        .filter(
+            m ->
+                m.getEstadoMatricula() == EstadoMatricula.MATRICULADO
+                    && java.util.Objects.equals(m.getAnioLectivoId(), anioId))
+        .toList();
+  }
+
   List<Matricula> buscarPorSeccionIds(Collection<Integer> ids);
 
   List<Matricula> buscarPorEstadoMatricula(EstadoMatricula valor);
