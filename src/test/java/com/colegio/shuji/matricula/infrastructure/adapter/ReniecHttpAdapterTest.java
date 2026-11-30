@@ -101,4 +101,22 @@ class ReniecHttpAdapterTest {
       server.stop(0);
     }
   }
+
+  @Test
+  void proveedorPrimario503QuedaComoConsultaNoDisponible() throws Exception {
+    var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext("/dni", exchange -> {
+      byte[] data = "{\"error\":\"temporarily_unavailable\"}".getBytes(StandardCharsets.UTF_8);
+      exchange.sendResponseHeaders(503, data.length);
+      try (var output = exchange.getResponseBody()) { output.write(data); }
+    });
+    server.start();
+    try {
+      var adapter = new ReniecHttpAdapter(
+          "http://127.0.0.1:" + server.getAddress().getPort() + "/dni?numero={dni}", "", "", false);
+      assertTrue(adapter.consultar("12345678").isEmpty());
+    } finally {
+      server.stop(0);
+    }
+  }
 }
