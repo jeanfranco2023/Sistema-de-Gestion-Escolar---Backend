@@ -184,7 +184,8 @@ public class DashboardController {
                 .anyMatch(
                     authority ->
                         "ROLE_DIRECCION".equals(authority.getAuthority())
-                            || "ROLE_ADMINISTRADOR".equals(authority.getAuthority()));
+                            || "ROLE_ADMINISTRADOR".equals(authority.getAuthority())
+                            || "ROLE_SECRETARIA".equals(authority.getAuthority()));
     String claveCache = "resumen:" + direccion;
     Resumen enCache = obtenerDeCache(claveCache);
     if (enCache != null) {

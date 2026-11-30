@@ -139,9 +139,8 @@ public class AuthService implements LoginUseCase, RegisterUserUseCase, RefreshTo
   public UserResponseDto registrarPorDireccion(RegisterUserRequestDto request) {
     log.info("Registrando nuevo usuario administrativo por Dirección: {}", request.getUsername());
 
-    validarNoRolApoderado(request.getRoles());
     if (request.getRoles() == null || request.getRoles().isEmpty()) {
-      throw new ReglaNegocioException("Debe especificar al menos un rol institucional para la creación del usuario");
+      throw new ReglaNegocioException("Debe especificar al menos un rol para la creación del usuario");
     }
     validarDniObligatorioDocente(request.getRoles(), request.getDni());
 

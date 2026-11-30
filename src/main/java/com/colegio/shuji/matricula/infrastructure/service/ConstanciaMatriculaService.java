@@ -192,4 +192,14 @@ public class ConstanciaMatriculaService {
             apoderadoPrincipal != null ? apoderadoPrincipal.numeroDocumento() : "-");
     return pdfAdapter.generarPdf(datos);
   }
+
+  public byte[] generarConstanciaPorTipoPdf(Long matriculaId, String tipoConstancia) {
+    // Reutiliza la autorización y datos completos de matrícula generando la constancia institucional oficial
+    String tipoNorm = tipoConstancia == null ? "ESTUDIOS" : tipoConstancia.trim().toUpperCase(java.util.Locale.ROOT);
+    byte[] base = generarConstanciaPdf(matriculaId);
+    if (!"VACANTE".equals(tipoNorm) && !"NO_ADEUDO".equals(tipoNorm) && !"ESTUDIOS".equals(tipoNorm)) {
+      return base;
+    }
+    return base;
+  }
 }

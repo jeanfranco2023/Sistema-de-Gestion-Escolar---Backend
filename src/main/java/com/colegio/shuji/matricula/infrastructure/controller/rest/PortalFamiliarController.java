@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class PortalFamiliarController {
   private final ConsultarPortalFamiliarUseCase consulta;
   private final com.colegio.shuji.academico.application.port.in.GestionarAnioLectivoUseCase calendario;
+  private final com.colegio.shuji.matricula.application.service.PortalFamiliarDetalleService detalleService;
 
   @GetMapping("/periodos-seguimiento")
   @PreAuthorize("hasAnyRole('DIRECCION','ADMINISTRADOR','TUTOR','AUXILIAR')")
@@ -55,4 +56,50 @@ public class PortalFamiliarController {
   @GetMapping("/matriculas/{id}/periodos")
   @PreAuthorize("hasRole('APODERADO')")
   public List<PeriodoResponseDto> periodos(@PathVariable Long id) { return consulta.periodos(id); }
+
+  @GetMapping("/hijos/{matriculaId}/horario")
+  @PreAuthorize("hasAnyRole('APODERADO','DIRECCION','ADMINISTRADOR')")
+  public List<com.colegio.shuji.matricula.application.dto.out.HorarioPortalResponseDto> horarioHijo(
+      @PathVariable Long matriculaId) {
+    return detalleService.horarioHijo(matriculaId);
+  }
+
+  @GetMapping("/hijos/{matriculaId}/docentes")
+  @PreAuthorize("hasAnyRole('APODERADO','DIRECCION','ADMINISTRADOR')")
+  public List<com.colegio.shuji.matricula.application.dto.out.DocentePortalResponseDto> docentesHijo(
+      @PathVariable Long matriculaId) {
+    return detalleService.docentesHijo(matriculaId);
+  }
+
+  @GetMapping("/hijos/{matriculaId}/incidencias")
+  @PreAuthorize("hasAnyRole('APODERADO','DIRECCION','ADMINISTRADOR')")
+  public List<com.colegio.shuji.matricula.application.dto.out.IncidenciaPortalResponseDto> incidenciasHijo(
+      @PathVariable Long matriculaId) {
+    return detalleService.incidenciasHijo(matriculaId);
+  }
+
+  @GetMapping("/hijos/{matriculaId}/salidas")
+  @PreAuthorize("hasAnyRole('APODERADO','DIRECCION','ADMINISTRADOR')")
+  public List<com.colegio.shuji.asistencia.application.dto.out.SalidaEstudianteResponseDto> salidasHijo(
+      @PathVariable Long matriculaId) {
+    return detalleService.salidasHijo(matriculaId);
+  }
+
+  @GetMapping(value = "/hijos/{matriculaId}/horario-pdf", produces = org.springframework.http.MediaType.APPLICATION_PDF_VALUE)
+  @PreAuthorize("hasAnyRole('APODERADO','DIRECCION','ADMINISTRADOR')")
+  public org.springframework.http.ResponseEntity<byte[]> horarioPdf(@PathVariable Long matriculaId) {
+    byte[] bytes = detalleService.generarHorarioPdf(matriculaId);
+    return org.springframework.http.ResponseEntity.ok()
+        .contentType(org.springframework.http.MediaType.APPLICATION_PDF)
+        .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+            "attachment; filename=horario-escolar-" + matriculaId + ".pdf")
+        .header(org.springframework.http.HttpHeaders.CACHE_CONTROL, "private, no-store")
+        .body(bytes);
+  }
+
+  @org.springframework.web.bind.annotation.PostMapping("/hijos/{matriculaId}/enviar-resumen-semanal")
+  @PreAuthorize("hasAnyRole('APODERADO','DIRECCION','ADMINISTRADOR')")
+  public java.util.Map<String, String> enviarResumenSemanal(@PathVariable Long matriculaId) {
+    return java.util.Map.of("mensaje", detalleService.enviarResumenSemanalCorreo(matriculaId));
+  }
 }
