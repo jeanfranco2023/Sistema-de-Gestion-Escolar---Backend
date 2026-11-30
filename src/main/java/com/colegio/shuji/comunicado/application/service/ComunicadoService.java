@@ -15,6 +15,7 @@ import com.colegio.shuji.comunicado.application.mapper.ComunicadoMapper;
 import com.colegio.shuji.comunicado.application.port.in.ConfirmarLecturaUseCase;
 import com.colegio.shuji.comunicado.application.port.in.ConsultarBandejaUseCase;
 import com.colegio.shuji.comunicado.application.port.in.PublicarComunicadoUseCase;
+import com.colegio.shuji.comunicado.application.port.out.ComunicadoCorreoPort;
 import com.colegio.shuji.comunicado.application.port.out.ComunicadoRepositoryPort;
 import com.colegio.shuji.comunicado.application.port.out.DestinatarioRepositoryPort;
 import com.colegio.shuji.comunicado.domain.model.ComunicadoDestinatario;
@@ -35,9 +36,12 @@ import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @Transactional
 @RequiredArgsConstructor
@@ -52,6 +56,9 @@ public class ComunicadoService
   private final SeccionRepositoryPort secciones;
   private final AnioLectivoRepositoryPort anios;
   private final ActorActualPort actor;
+
+  @Autowired(required = false)
+  private ComunicadoCorreoPort correoPort;
 
   @Transactional(readOnly = true)
   public List<ComunicadoResponseDto> listarPublicados() {
@@ -97,7 +104,31 @@ public class ComunicadoService
     }
     exigir(!ids.isEmpty(), "No hay destinatarios para el filtro seleccionado");
     destinatarios.guardarLote(c.getId(), ids);
+    enviarCorreosEnLoteSeguro(c, ids);
     return mapper.toResponse(c);
+  }
+
+  private void enviarCorreosEnLoteSeguro(ComunicadoOficial comunicado, TreeSet<Long> apoderadoIds) {
+    if (correoPort == null || apoderadoIds == null || apoderadoIds.isEmpty()) {
+      return;
+    }
+    try {
+      List<String> correos =
+          apoderados.buscarPorIds(apoderadoIds).stream()
+              .map(Apoderado::getEmail)
+              .filter(email -> email != null && !email.isBlank())
+              .distinct()
+              .toList();
+      if (!correos.isEmpty()) {
+        correoPort.enviarComunicadoEnLote(
+            comunicado.getId(), comunicado.getTitulo(), comunicado.getContenido(), correos);
+      }
+    } catch (Exception ex) {
+      log.warn(
+          "No se pudo completar el envío por correo del comunicado {}: {}",
+          comunicado.getId(),
+          ex.getMessage());
+    }
   }
 
   private Apoderado apoderadoActual() {

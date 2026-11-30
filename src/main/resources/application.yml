@@ -82,6 +82,9 @@ app:
       max-solicitudes-hora: ${APP_PASSWORD_RESET_MAX_SOLICITUDES_HORA:5}
   mail:
     from: ${SMTP_FROM:}
+  comunicados:
+    correo:
+      lote-tamano: ${APP_COMUNICADOS_CORREO_LOTE_TAMANO:50}
   tesoreria:
     mora:
       habilitada: ${TESORERIA_MORA_HABILITADA:true}

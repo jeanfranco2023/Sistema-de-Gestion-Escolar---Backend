@@ -5,6 +5,7 @@ import jakarta.mail.internet.MimeMessage;
 import java.nio.charset.StandardCharsets;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -17,19 +18,31 @@ public class SolicitudCambioCorreoAdapter implements SolicitudCambioCorreoPort {
   private static final Logger log = LoggerFactory.getLogger(SolicitudCambioCorreoAdapter.class);
 
   private final JavaMailSender mailSender;
+  private final String smtpUsername;
+  private final String smtpPassword;
   private final String frontendUrl;
   private final String fromAddress;
 
+  @Autowired
   public SolicitudCambioCorreoAdapter(
-      JavaMailSender mailSender,
+      @Autowired(required = false) JavaMailSender mailSender,
+      @Value("${spring.mail.username:}") String smtpUsername,
+      @Value("${spring.mail.password:}") String smtpPassword,
       @Value("${app.frontend-url:${app.matricula-publica.frontend-url:http://localhost:4200}}")
           String frontendUrl,
       @Value("${app.mail.from:}") String fromAddress) {
     this.mailSender = mailSender;
+    this.smtpUsername = smtpUsername == null ? "" : smtpUsername.trim();
+    this.smtpPassword = smtpPassword == null ? "" : smtpPassword.trim();
     String url =
         frontendUrl != null && !frontendUrl.isBlank() ? frontendUrl.trim() : "http://localhost:4200";
     this.frontendUrl = url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
     this.fromAddress = fromAddress == null ? "" : fromAddress.trim();
+  }
+
+  public SolicitudCambioCorreoAdapter(
+      JavaMailSender mailSender, String frontendUrl, String fromAddress) {
+    this(mailSender, "configured", "configured", frontendUrl, fromAddress);
   }
 
   @Override
@@ -42,6 +55,12 @@ public class SolicitudCambioCorreoAdapter implements SolicitudCambioCorreoPort {
       String cuerpoResumen) {
     if (destinatarioEmail == null || destinatarioEmail.isBlank()) {
       throw new IllegalArgumentException("El solicitante no tiene correo institucional.");
+    }
+    if (mailSender == null || smtpUsername.isBlank() || smtpPassword.isBlank()) {
+      log.warn(
+          "SMTP no configurado: se omite envío de notificación para ticket {} (modo degradado).",
+          codigoTicket);
+      return;
     }
 
     String enlace = frontendUrl + "/admin/solicitudes-cambio?codigo=" + codigoTicket;

@@ -7,6 +7,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -24,17 +25,29 @@ public class SeguimientoSolicitudCorreoAdapter implements SeguimientoSolicitudCo
   private static final Logger log = LoggerFactory.getLogger(SeguimientoSolicitudCorreoAdapter.class);
 
   private final JavaMailSender mailSender;
+  private final String smtpUsername;
+  private final String smtpPassword;
   private final String frontendUrl;
   private final String fromAddress;
 
+  @Autowired
   public SeguimientoSolicitudCorreoAdapter(
-      JavaMailSender mailSender,
+      @Autowired(required = false) JavaMailSender mailSender,
+      @Value("${spring.mail.username:}") String smtpUsername,
+      @Value("${spring.mail.password:}") String smtpPassword,
       @Value("${app.frontend-url:${app.matricula-publica.frontend-url:http://localhost:4200}}") String frontendUrl,
       @Value("${app.mail.from:}") String fromAddress) {
     this.mailSender = mailSender;
+    this.smtpUsername = smtpUsername == null ? "" : smtpUsername.trim();
+    this.smtpPassword = smtpPassword == null ? "" : smtpPassword.trim();
     String url = frontendUrl != null && !frontendUrl.isBlank() ? frontendUrl.trim() : "http://localhost:4200";
     this.frontendUrl = url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
     this.fromAddress = fromAddress == null ? "" : fromAddress.trim();
+  }
+
+  public SeguimientoSolicitudCorreoAdapter(
+      JavaMailSender mailSender, String frontendUrl, String fromAddress) {
+    this(mailSender, "configured", "configured", frontendUrl, fromAddress);
   }
 
   @Override
@@ -444,9 +457,15 @@ public class SeguimientoSolicitudCorreoAdapter implements SeguimientoSolicitudCo
       UUID solicitudId,
       byte[] adjuntoBytes,
       String nombreAdjunto) {
+    if (mailSender == null || smtpUsername.isBlank() || smtpPassword.isBlank()) {
+      log.warn(
+          "SMTP no configurado: se omite envío de correo de matrícula para solicitud {} (modo degradado).",
+          solicitudId);
+      return;
+    }
     String remitente = fromAddress.isBlank() ? "no-reply@shujikitamura.edu.pe" : fromAddress;
     try {
-      MimeMessage mimeMessage = mailSender != null ? mailSender.createMimeMessage() : null;
+      MimeMessage mimeMessage = mailSender.createMimeMessage();
       if (mimeMessage != null) {
         MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, true, StandardCharsets.UTF_8.name());
         helper.setFrom(remitente);
