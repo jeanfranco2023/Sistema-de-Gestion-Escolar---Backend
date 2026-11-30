@@ -27,6 +27,9 @@ public interface MatriculaRepositoryPort {
 
   List<Matricula> buscarPorSeccionId(Integer valor);
 
+  List<ExpedienteBusqueda> buscarExpedientes(String nombre, String dni, EstadoMatricula estado,
+      Short anioLectivoId, Integer seccionId, int page, int size);
+
   default List<Matricula> buscarMatriculadasPorSeccionYAnio(Integer seccionId, Short anioId) {
     return buscarPorSeccionId(seccionId).stream()
         .filter(
@@ -45,6 +48,10 @@ public interface MatriculaRepositoryPort {
   List<Matricula> bloquearPorIds(Collection<Long> ids);
 
   record ResumenMatriculaDashboard(Long id, Long estudianteId, Integer seccionId) {}
+
+  record ExpedienteBusqueda(Long matriculaId, Short anioLectivoId, Long estudianteId,
+      String numeroDocumento, String nombres, String apellidoPaterno, String apellidoMaterno,
+      Integer seccionId, EstadoMatricula estadoMatricula, java.time.OffsetDateTime fechaMatricula) {}
 
   default Optional<List<ResumenMatriculaDashboard>> listarMatriculadasResumenPorAnio(Short anioId) {
     return Optional.empty();

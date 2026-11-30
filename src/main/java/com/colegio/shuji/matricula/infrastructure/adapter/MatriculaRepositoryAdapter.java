@@ -9,6 +9,8 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -81,6 +83,17 @@ public class MatriculaRepositoryAdapter implements MatriculaRepositoryPort {
 
   public List<Matricula> buscarPorSeccionId(Integer valor) {
     return repository.buscarPorSeccionId(valor).stream().map(mapper::toDomain).toList();
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public List<MatriculaRepositoryPort.ExpedienteBusqueda> buscarExpedientes(
+      String nombre, String dni, EstadoMatricula estado, Short anioLectivoId,
+      Integer seccionId, int page, int size) {
+    var pageable = PageRequest.of(Math.max(0, page), Math.min(100, Math.max(1, size)),
+        Sort.by(Sort.Order.desc("fechaMatricula"), Sort.Order.desc("id")));
+    return repository.buscarExpedientes(nombre, dni, estado, anioLectivoId, seccionId, pageable)
+        .getContent();
   }
 
   @Override

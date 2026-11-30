@@ -4,7 +4,9 @@ import com.colegio.shuji.matricula.application.dto.in.ConfirmarMatriculaRequestD
 import com.colegio.shuji.matricula.application.dto.in.CambiarEstadoMatriculaRequestDto;
 import com.colegio.shuji.matricula.application.dto.in.SolicitarMatriculaRequestDto;
 import com.colegio.shuji.matricula.application.dto.out.FichaMatriculaResponseDto;
+import com.colegio.shuji.matricula.application.dto.out.ExpedienteMatriculaResponseDto;
 import com.colegio.shuji.matricula.application.dto.out.MatriculaResponseDto;
+import com.colegio.shuji.matricula.domain.enums.EstadoMatricula;
 import java.util.List;
 
 public interface ProcesarMatriculaUseCase {
@@ -19,6 +21,9 @@ public interface ProcesarMatriculaUseCase {
   List<MatriculaResponseDto> listarPorSeccion(Integer seccionId, int page, int size);
 
   List<MatriculaResponseDto> listarPorAnio(Short anioLectivoId);
+
+  List<ExpedienteMatriculaResponseDto> buscarExpedientes(String nombre, String dni,
+      EstadoMatricula estado, Short anioLectivoId, Integer seccionId, int page, int size);
 
   List<Long> listarEstudianteIdsMatriculados(Short anioLectivoId);
 }

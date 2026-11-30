@@ -6,6 +6,8 @@ import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -32,6 +34,32 @@ public interface JpaMatriculaRepository extends JpaRepository<MatriculaEntity, L
 
   @Query("select e from MatriculaEntity e where e.seccionId = :valor order by e.id")
   List<MatriculaEntity> buscarPorSeccionId(@Param("valor") Integer valor);
+
+  @Query(value = """
+      select new com.colegio.shuji.matricula.application.port.out.MatriculaRepositoryPort$ExpedienteBusqueda(
+          m.id, m.anioLectivoId, m.estudianteId, e.numeroDocumento, e.nombres,
+          e.apellidoPaterno, e.apellidoMaterno, m.seccionId, m.estadoMatricula, m.fechaMatricula)
+      from MatriculaEntity m join m.relacion0 e
+      where (cast(:nombre as string) is null or lower(concat(concat(concat(e.nombres, ' '), e.apellidoPaterno),
+                concat(' ', e.apellidoMaterno))) like concat('%', lower(cast(:nombre as string)), '%'))
+        and (cast(:dni as string) is null or e.numeroDocumento like concat('%', cast(:dni as string), '%'))
+        and (:estado is null or m.estadoMatricula = :estado)
+        and (:anioLectivoId is null or m.anioLectivoId = :anioLectivoId)
+        and (:seccionId is null or m.seccionId = :seccionId)
+      """,
+      countQuery = """
+      select count(m) from MatriculaEntity m join m.relacion0 e
+      where (cast(:nombre as string) is null or lower(concat(concat(concat(e.nombres, ' '), e.apellidoPaterno),
+                concat(' ', e.apellidoMaterno))) like concat('%', lower(cast(:nombre as string)), '%'))
+        and (cast(:dni as string) is null or e.numeroDocumento like concat('%', cast(:dni as string), '%'))
+        and (:estado is null or m.estadoMatricula = :estado)
+        and (:anioLectivoId is null or m.anioLectivoId = :anioLectivoId)
+        and (:seccionId is null or m.seccionId = :seccionId)
+      """)
+  Page<com.colegio.shuji.matricula.application.port.out.MatriculaRepositoryPort.ExpedienteBusqueda>
+      buscarExpedientes(@Param("nombre") String nombre, @Param("dni") String dni,
+          @Param("estado") EstadoMatricula estado, @Param("anioLectivoId") Short anioLectivoId,
+          @Param("seccionId") Integer seccionId, Pageable pageable);
 
   @Query("""
       select e from MatriculaEntity e

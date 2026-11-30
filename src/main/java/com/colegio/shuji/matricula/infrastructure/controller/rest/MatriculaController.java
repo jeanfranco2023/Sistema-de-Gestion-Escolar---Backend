@@ -4,6 +4,8 @@ import com.colegio.shuji.matricula.application.dto.in.ConfirmarMatriculaRequestD
 import com.colegio.shuji.matricula.application.dto.in.CambiarEstadoMatriculaRequestDto;
 import com.colegio.shuji.matricula.application.dto.in.SolicitarMatriculaRequestDto;
 import com.colegio.shuji.matricula.application.dto.out.FichaMatriculaResponseDto;
+import com.colegio.shuji.matricula.application.dto.out.ExpedienteMatriculaResponseDto;
+import com.colegio.shuji.matricula.domain.enums.EstadoMatricula;
 import com.colegio.shuji.matricula.application.dto.out.MatriculaResponseDto;
 import com.colegio.shuji.matricula.application.port.in.LiberarReservasVencidasUseCase;
 import com.colegio.shuji.matricula.application.port.in.ProcesarMatriculaUseCase;
@@ -13,6 +15,8 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -107,6 +111,20 @@ public class MatriculaController {
       @PathVariable @Positive Long id,
       @Valid @RequestBody CambiarEstadoMatriculaRequestDto r) {
     return matriculas.cambiarEstado(id, r);
+  }
+
+  @GetMapping("/buscar")
+  @PreAuthorize("hasAnyRole('DIRECCION','ADMINISTRADOR','SECRETARIA')")
+  @Operation(summary = "matriculas.buscarExpedientes")
+  public List<ExpedienteMatriculaResponseDto> buscarExpedientes(
+      @RequestParam(required = false) @Size(max = 120) String nombre,
+      @RequestParam(required = false) @Pattern(regexp = "[0-9]{0,8}") String dni,
+      @RequestParam(required = false) EstadoMatricula estado,
+      @RequestParam(name = "anioLectivoId", required = false) @Positive Short anioLectivoId,
+      @RequestParam(name = "seccionId", required = false) @Positive Integer seccionId,
+      @RequestParam(name = "page", defaultValue = "0") @PositiveOrZero int page,
+      @RequestParam(name = "size", defaultValue = "20") @Positive @Max(100) int size) {
+    return matriculas.buscarExpedientes(nombre, dni, estado, anioLectivoId, seccionId, page, size);
   }
 
   @GetMapping("/{id}")

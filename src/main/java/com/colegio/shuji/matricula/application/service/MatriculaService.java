@@ -17,6 +17,7 @@ import com.colegio.shuji.matricula.application.dto.in.CambiarEstadoMatriculaRequ
 import com.colegio.shuji.matricula.application.dto.in.SolicitarMatriculaRequestDto;
 import com.colegio.shuji.matricula.application.dto.out.ApoderadoFichaResponseDto;
 import com.colegio.shuji.matricula.application.dto.out.FichaMatriculaResponseDto;
+import com.colegio.shuji.matricula.application.dto.out.ExpedienteMatriculaResponseDto;
 import com.colegio.shuji.matricula.application.dto.out.EstadoPagoMatriculaFicha;
 import com.colegio.shuji.matricula.application.dto.out.MatriculaResponseDto;
 import com.colegio.shuji.matricula.application.mapper.MatriculaMapper;
@@ -357,6 +358,20 @@ public class MatriculaService implements ProcesarMatriculaUseCase, LiberarReserv
   @Transactional(readOnly = true)
   public java.util.List<MatriculaResponseDto> listarPorAnio(Short anioLectivoId) {
     return conEstadosPago(matriculas.buscarPorAnioLectivoId(anioLectivoId));
+  }
+
+  @Transactional(readOnly = true)
+  public java.util.List<ExpedienteMatriculaResponseDto> buscarExpedientes(
+      String nombre, String dni, EstadoMatricula estado, Short anioLectivoId,
+      Integer seccionId, int page, int size) {
+    String nombreFiltro = nombre == null || nombre.isBlank() ? null : nombre.strip();
+    String dniFiltro = dni == null || dni.isBlank() ? null : dni.strip();
+    return matriculas.buscarExpedientes(nombreFiltro, dniFiltro, estado, anioLectivoId, seccionId, page, size)
+        .stream()
+        .map(e -> new ExpedienteMatriculaResponseDto(e.matriculaId(), e.anioLectivoId(),
+            e.estudianteId(), e.numeroDocumento(), e.nombres(), e.apellidoPaterno(),
+            e.apellidoMaterno(), e.seccionId(), e.estadoMatricula(), e.fechaMatricula()))
+        .toList();
   }
 
   @Transactional(readOnly = true)
