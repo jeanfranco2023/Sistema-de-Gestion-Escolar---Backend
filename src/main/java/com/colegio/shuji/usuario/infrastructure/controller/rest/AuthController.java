@@ -6,6 +6,8 @@ import com.colegio.shuji.usuario.application.dto.in.CambiarPasswordInicialReques
 import com.colegio.shuji.usuario.application.dto.in.LoginRequestDto;
 import com.colegio.shuji.usuario.application.dto.in.RefreshTokenRequestDto;
 import com.colegio.shuji.usuario.application.dto.in.RegisterUserRequestDto;
+import com.colegio.shuji.usuario.application.dto.in.RestablecerPasswordRequestDto;
+import com.colegio.shuji.usuario.application.dto.in.SolicitarRecuperacionRequestDto;
 import com.colegio.shuji.usuario.application.dto.out.AuthResponseDto;
 import com.colegio.shuji.usuario.application.dto.out.UserResponseDto;
 import com.colegio.shuji.usuario.application.port.in.CambiarPasswordInicialUseCase;
@@ -13,12 +15,13 @@ import com.colegio.shuji.usuario.application.port.in.LoginUseCase;
 import com.colegio.shuji.usuario.application.port.in.LogoutUseCase;
 import com.colegio.shuji.usuario.application.port.in.RefreshTokenUseCase;
 import com.colegio.shuji.usuario.application.port.in.RegisterUserUseCase;
+import com.colegio.shuji.usuario.application.service.RecuperacionPasswordService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -32,7 +35,6 @@ import org.springframework.web.bind.annotation.RestController;
 @Slf4j
 @RestController
 @RequestMapping("/api/v1/auth")
-@RequiredArgsConstructor
 @Tag(
     name = "Autenticación",
     description = "Endpoints de autenticación, registro y gestión de sesiones con JWT")
@@ -44,9 +46,45 @@ public class AuthController {
   private final CambiarPasswordInicialUseCase cambiarPasswordInicialUseCase;
   private final LogoutUseCase logoutUseCase;
   private final ActorActualPort actorActualPort;
+  private final RecuperacionPasswordService recuperacionPasswordService;
 
   @Value("${app.security.behind-trusted-proxy:false}")
   private boolean behindTrustedProxy;
+
+  public AuthController(
+      LoginUseCase loginUseCase,
+      RegisterUserUseCase registerUserUseCase,
+      RefreshTokenUseCase refreshTokenUseCase,
+      CambiarPasswordInicialUseCase cambiarPasswordInicialUseCase,
+      LogoutUseCase logoutUseCase,
+      ActorActualPort actorActualPort) {
+    this(
+        loginUseCase,
+        registerUserUseCase,
+        refreshTokenUseCase,
+        cambiarPasswordInicialUseCase,
+        logoutUseCase,
+        actorActualPort,
+        null);
+  }
+
+  @Autowired
+  public AuthController(
+      LoginUseCase loginUseCase,
+      RegisterUserUseCase registerUserUseCase,
+      RefreshTokenUseCase refreshTokenUseCase,
+      CambiarPasswordInicialUseCase cambiarPasswordInicialUseCase,
+      LogoutUseCase logoutUseCase,
+      ActorActualPort actorActualPort,
+      @Autowired(required = false) RecuperacionPasswordService recuperacionPasswordService) {
+    this.loginUseCase = loginUseCase;
+    this.registerUserUseCase = registerUserUseCase;
+    this.refreshTokenUseCase = refreshTokenUseCase;
+    this.cambiarPasswordInicialUseCase = cambiarPasswordInicialUseCase;
+    this.logoutUseCase = logoutUseCase;
+    this.actorActualPort = actorActualPort;
+    this.recuperacionPasswordService = recuperacionPasswordService;
+  }
 
   @Operation(
       summary = "Iniciar sesión",
@@ -120,6 +158,36 @@ public class AuthController {
       logoutUseCase.logout(requestDto.getRefreshToken());
     }
     return ResponseEntity.ok(ApiResponse.ok(null, "Sesión cerrada exitosamente"));
+  }
+
+  @Operation(
+      summary = "Solicitar recuperación de contraseña",
+      description = "Genera un enlace temporal de un solo uso sin revelar si el usuario o correo existe")
+  @PostMapping("/recuperar-password/solicitar")
+  @PreAuthorize("permitAll()")
+  public ResponseEntity<ApiResponse<Void>> solicitarRecuperacion(
+      @Valid @RequestBody SolicitarRecuperacionRequestDto requestDto) {
+    if (recuperacionPasswordService != null) {
+      recuperacionPasswordService.solicitarRecuperacion(requestDto.identificador());
+    }
+    return ResponseEntity.ok(
+        ApiResponse.ok(
+            null,
+            "Si el correo o usuario existe en el sistema, recibirás un enlace para restablecer tu contraseña."));
+  }
+
+  @Operation(
+      summary = "Restablecer contraseña mediante token",
+      description = "Valida el token de un solo uso y actualiza la contraseña del usuario")
+  @PostMapping("/recuperar-password/restablecer")
+  @PreAuthorize("permitAll()")
+  public ResponseEntity<ApiResponse<Void>> restablecerPassword(
+      @Valid @RequestBody RestablecerPasswordRequestDto requestDto) {
+    if (recuperacionPasswordService == null) {
+      throw new IllegalStateException("Servicio de recuperación de contraseña no disponible");
+    }
+    recuperacionPasswordService.restablecerPassword(requestDto.token(), requestDto.nuevoPassword());
+    return ResponseEntity.ok(ApiResponse.ok(null, "Contraseña restablecida exitosamente"));
   }
 
   private static final java.util.regex.Pattern IPV4_PATTERN =

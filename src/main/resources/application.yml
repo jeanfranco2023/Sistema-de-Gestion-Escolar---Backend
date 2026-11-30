@@ -77,6 +77,9 @@ app:
     behind-trusted-proxy: ${APP_SECURITY_BEHIND_TRUSTED_PROXY:false}
     password:
       expiracion-dias: ${APP_PASSWORD_EXPIRACION_DIAS:90}
+    password-reset:
+      expiracion-minutos: ${APP_PASSWORD_RESET_EXPIRACION_MINUTOS:30}
+      max-solicitudes-hora: ${APP_PASSWORD_RESET_MAX_SOLICITUDES_HORA:5}
   mail:
     from: ${SMTP_FROM:}
   tesoreria:
