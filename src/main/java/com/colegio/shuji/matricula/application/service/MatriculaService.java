@@ -39,6 +39,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -125,7 +126,17 @@ public class MatriculaService implements ProcesarMatriculaUseCase, LiberarReserv
   }
 
   public MatriculaResponseDto cambiarEstado(Long matriculaId, CambiarEstadoMatriculaRequestDto r) {
+    var snapshot = requerido(matriculas.buscarPorId(matriculaId));
+    var anio = r.estado() == EstadoMatricula.MATRICULADO
+        ? requerido(anios.bloquearPorId(snapshot.getAnioLectivoId()))
+        : null;
+    if (anio != null) anio.verificarAbierto();
+    var seccion = snapshot.getSeccionId() == null
+        ? null
+        : requerido(secciones.bloquearPorId(snapshot.getSeccionId()));
     var m = requerido(matriculas.bloquearPorId(matriculaId));
+    exigir(Objects.equals(snapshot.getSeccionId(), m.getSeccionId()),
+        "La sección de la matrícula cambió; vuelve a consultar e intenta nuevamente");
     var motivo = r.motivo().trim();
     exigir(!motivo.isBlank(), "El motivo del cambio de estado es obligatorio");
 
@@ -145,6 +156,21 @@ public class MatriculaService implements ProcesarMatriculaUseCase, LiberarReserv
                 || m.getEstadoMatricula() == EstadoMatricula.RESERVADA_TEMPORAL,
             "Solo una solicitud o reserva puede cancelarse");
         m.cancelar(motivo);
+      }
+      case MATRICULADO -> {
+        exigir(m.getEstadoMatricula() == EstadoMatricula.RETIRADO,
+            "Solo una matrícula retirada puede reactivarse");
+        exigir(seccion != null, "La matrícula no tiene sección asignada");
+        seccion.verificarCupo();
+        var estudiante = requerido(estudiantes.buscarPorId(m.getEstudianteId()));
+        exigir(Boolean.TRUE.equals(estudiante.getActivo()), "Estudiante inactivo");
+        validarEdadParaSeccion(estudiante, seccion, anio.getAnio());
+        exigir(
+            vinculos.buscarPorEstudianteId(m.getEstudianteId()).stream()
+                .anyMatch(v -> Boolean.TRUE.equals(v.getEsResponsableEconomico())),
+            "Se requiere responsable económico");
+        validarPagoMatricula(m.getId());
+        m.reactivar(motivo);
       }
       default -> throw new BusinessException("El estado solicitado no es una transición permitida");
     }

@@ -77,6 +77,18 @@ public class Matricula {
     this.observaciones = motivo;
   }
 
+  public void reactivar(String motivo) {
+    if (estadoMatricula != EstadoMatricula.RETIRADO) {
+      throw new BusinessException("Solo una matrícula retirada puede reactivarse");
+    }
+    if (motivo == null || motivo.isBlank()) {
+      throw new BusinessException("El motivo de la reactivación es obligatorio");
+    }
+    this.estadoMatricula = EstadoMatricula.MATRICULADO;
+    this.fechaExpiracionReserva = null;
+    this.observaciones = motivo.trim();
+  }
+
   public void cambiarSeccion(Integer nuevaSeccionId) {
     this.seccionId = nuevaSeccionId;
   }

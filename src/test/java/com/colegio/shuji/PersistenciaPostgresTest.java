@@ -1,6 +1,11 @@
 package com.colegio.shuji;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.colegio.shuji.academico.application.dto.in.*;
 import com.colegio.shuji.academico.application.port.in.*;
@@ -25,6 +30,7 @@ import com.colegio.shuji.tesoreria.domain.enums.*;
 import com.colegio.shuji.usuario.infrastructure.entity.AuditoriaCambiosEntity;
 import com.colegio.shuji.usuario.infrastructure.entity.RolEntity;
 import com.colegio.shuji.usuario.infrastructure.entity.UsuarioEntity;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.*;
@@ -32,11 +38,15 @@ import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.TestConstructor;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Requiere un esquema PostgreSQL desechable configurado mediante variables de entorno. */
@@ -52,6 +62,7 @@ import org.springframework.transaction.annotation.Transactional;
       "spring.jpa.properties.hibernate.default_schema=${TEST_DB_SCHEMA:public}",
       "spring.jpa.hibernate.ddl-auto=validate",
       "integraciones.reniec.url=",
+      "integraciones.reniec.fallback-publico-habilitado=false",
       "integraciones.pagos.verificador-url=",
       "logging.level.org.hibernate.SQL=WARN",
       "spring.datasource.hikari.maximum-pool-size=10",
@@ -61,8 +72,11 @@ import org.springframework.transaction.annotation.Transactional;
 @EnabledIfEnvironmentVariable(named = "RUN_MUTATING_POSTGRES_TESTS", matches = "true")
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 @RequiredArgsConstructor
+@AutoConfigureMockMvc
 class PersistenciaPostgresTest {
   private final EntityManager em;
+  private final MockMvc mockMvc;
+  private final ObjectMapper objectMapper;
   private final GestionarAnioLectivoUseCase calendario;
   private final GestionarSeccionesUseCase estructura;
   private final ConsultarVacantesUseCase vacantes;
@@ -99,10 +113,15 @@ class PersistenciaPostgresTest {
   String dniEstudiante;
 
   @BeforeEach
-  void preparar() {
+  void preparar(TestInfo testInfo) {
+    boolean pruebaA1 = testInfo.getTestMethod()
+        .map(m -> m.getName().equals("apiMantieneVacantesAlMatricularRetirarReactivarYAnularReserva"))
+        .orElse(false);
+    short anioObjetivo = pruebaA1 ? (short) 2027 : (short) 2026;
     var u = new UsuarioEntity();
-    u.setUsername("prueba" + System.nanoTime());
-    u.setEmail("prueba" + System.nanoTime() + "@example.test");
+    String prefijo = pruebaA1 ? "PRUEBA-PROY-" : "prueba";
+    u.setUsername(prefijo + System.nanoTime());
+    u.setEmail(prefijo.toLowerCase() + System.nanoTime() + "@example.test");
     u.setUsuarioPassword("hash-de-prueba");
     u.setRoles(
         new HashSet<>(
@@ -114,15 +133,17 @@ class PersistenciaPostgresTest {
     autenticar("DIRECCION");
     var anio =
         calendario.listarAnios().stream()
-            .filter(a -> a.anio() == 2026)
+            .filter(a -> a.anio() == anioObjetivo)
             .findFirst()
             .orElseGet(
                 () ->
                     calendario.crearAnio(
                         new CrearAnioLectivoRequestDto(
-                            (short) 2026, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31))));
+                            anioObjetivo, LocalDate.of(anioObjetivo, 1, 1), LocalDate.of(anioObjetivo, 12, 31))));
     anioId = anio.id();
-    nivelId = estructura.listarNiveles().getFirst().id();
+    nivelId = estructura.listarNiveles().stream()
+        .filter(n -> !pruebaA1 || n.codigo().name().equals("PRIMARIA"))
+        .findFirst().orElseThrow().id();
     var grado =
         estructura.listarGrados(nivelId).stream()
             .filter(g -> g.numeroGrado() == 1)
@@ -131,7 +152,9 @@ class PersistenciaPostgresTest {
                 () -> estructura.crearGrado(new CrearGradoRequestDto(nivelId, (short) 1, "Primero")));
     var seccion =
         estructura.listarSecciones(anioId, nivelId).stream()
-            .filter(s -> s.letra().equals("A"))
+            .filter(s -> s.letra().equals("A")
+                && (!pruebaA1 || s.gradoId().equals(grado.id()))
+                && s.cupoMaximo() > s.vacantesOcupadas())
             .findFirst()
             .orElseGet(
                 () ->
@@ -144,10 +167,10 @@ class PersistenciaPostgresTest {
             new RegistrarEstudianteRequestDto(
                 TipoDocumento.DNI,
                 dniEstudiante,
-                "Ana",
-                "Perez",
-                "Lopez",
-                LocalDate.of(2018, 1, 1),
+                pruebaA1 ? "PRUEBA-PROY Ana" : "Ana",
+                pruebaA1 ? "Prueba" : "Perez",
+                pruebaA1 ? "A1" : "Lopez",
+                LocalDate.of(pruebaA1 ? 2020 : 2018, 1, 1),
                 Genero.F,
                 null,
                 null));
@@ -158,9 +181,9 @@ class PersistenciaPostgresTest {
             new RegistrarApoderadoRequestDto(
                 TipoDocumento.DNI,
                 dniApoderado,
-                "Luis",
-                "Perez",
-                "Ruiz",
+                pruebaA1 ? "PRUEBA-PROY Luis" : "Luis",
+                pruebaA1 ? "Prueba" : "Perez",
+                pruebaA1 ? "A1" : "Ruiz",
                 "999888777",
                 null,
                 "Lima",
@@ -174,10 +197,18 @@ class PersistenciaPostgresTest {
             new SolicitarMatriculaRequestDto(
                 anioId, estudianteId, seccionId, OffsetDateTime.now().plusDays(1), null));
     matriculaId = matricula.id();
+    Short conceptoMatriculaId = em.createQuery(
+            "select c.id from ConceptoCobroEntity c where c.tipoConcepto = :tipo", Short.class)
+        .setParameter("tipo", TipoConcepto.MATRICULA)
+        .getSingleResult();
+    Short conceptoPensionId = em.createQuery(
+            "select c.id from ConceptoCobroEntity c where c.tipoConcepto = :tipo", Short.class)
+        .setParameter("tipo", TipoConcepto.PENSION)
+        .getSingleResult();
     var plan =
         cronograma.generarCronograma(
             new GenerarObligacionesAnualesRequestDto(
-                matriculaId, (short) 1, (short) 2, LocalDate.of(2026, 3, 1)));
+                matriculaId, conceptoMatriculaId, conceptoPensionId, LocalDate.of(anioObjetivo, 3, 1)));
     var obligacionMatricula =
         plan.stream()
             .filter(o -> o.tipoConcepto() == TipoConcepto.MATRICULA && o.numeroCuota() == 0)
@@ -315,6 +346,99 @@ class PersistenciaPostgresTest {
             .setParameter("id", usuarioId)
             .getSingleResult();
     assertEquals(usuarioId.toString(), actor);
+  }
+
+  @Test
+  void apiMantieneVacantesAlMatricularRetirarReactivarYAnularReserva() throws Exception {
+    int ocupadasIniciales = consultarVacantesPorApi();
+
+    cambiarEstadoPorApi(matriculaId, EstadoMatricula.RETIRADO, "PRUEBA-PROY retiro A1");
+    assertEquals(ocupadasIniciales - 1, consultarVacantesPorApi());
+
+    String dniSegundoEstudiante = "2" + String.format("%07d", new Random().nextInt(9999999));
+    String dniSegundoApoderado = "8" + String.format("%07d", new Random().nextInt(9999999));
+    var segundoEstudiante = familias.registrarEstudiante(
+        new RegistrarEstudianteRequestDto(
+            TipoDocumento.DNI,
+            dniSegundoEstudiante,
+            "PRUEBA-PROY Mateo",
+            "Prueba",
+            "A1",
+            LocalDate.of(2020, 1, 1),
+            Genero.M,
+            null,
+            null,
+            new ApoderadoMatriculaRequestDto(
+                TipoDocumento.DNI,
+                dniSegundoApoderado,
+                "PRUEBA-PROY Familiar",
+                "Prueba",
+                "A1",
+                "900000001",
+                "prueba-proy-a1@example.test",
+                "PRUEBA-PROY domicilio local",
+                "150101",
+                Parentesco.PADRE)));
+    var solicitud = new SolicitarMatriculaRequestDto(
+        anioId,
+        segundoEstudiante.id(),
+        seccionId,
+        OffsetDateTime.now().plusDays(1),
+        "PRUEBA-PROY reserva A1");
+    var respuestaSolicitud = mockMvc.perform(
+            post("/api/v1/matriculas")
+                .with(autenticacionSecretaria())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(solicitud)))
+        .andExpect(status().isOk())
+        .andReturn();
+    long segundaMatriculaId = objectMapper.readTree(
+        respuestaSolicitud.getResponse().getContentAsString()).get("id").asLong();
+    em.flush();
+    em.clear();
+    assertEquals(ocupadasIniciales, consultarVacantesPorApi());
+
+    cambiarEstadoPorApi(segundaMatriculaId, EstadoMatricula.CANCELADA, "PRUEBA-PROY anulación A1");
+    assertEquals(ocupadasIniciales - 1, consultarVacantesPorApi());
+
+    cambiarEstadoPorApi(matriculaId, EstadoMatricula.MATRICULADO, "PRUEBA-PROY reactivación A1");
+    assertEquals(ocupadasIniciales, consultarVacantesPorApi());
+  }
+
+  private int consultarVacantesPorApi() throws Exception {
+    var respuesta = mockMvc.perform(
+            get("/api/v1/academico/secciones/{id}/vacantes", seccionId)
+                .with(autenticacionSecretaria()))
+        .andExpect(status().isOk())
+        .andReturn();
+    return objectMapper.readTree(respuesta.getResponse().getContentAsString())
+        .get("vacantesOcupadas")
+        .asInt();
+  }
+
+  private void cambiarEstadoPorApi(Long id, EstadoMatricula estado, String motivo)
+      throws Exception {
+    mockMvc.perform(
+            patch("/api/v1/matriculas/{id}/estado", id)
+                .with(autenticacionSecretaria())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(
+                    new CambiarEstadoMatriculaRequestDto(estado, motivo))))
+        .andExpect(status().isOk());
+    em.flush();
+    em.clear();
+  }
+
+  private RequestPostProcessor autenticacionSecretaria() {
+    var authorities = List.of(new SimpleGrantedAuthority("ROLE_SECRETARIA"));
+    var principal = UserPrincipal.builder()
+        .id(usuarioId)
+        .username("PRUEBA-PROY-secretaria")
+        .active(true)
+        .authorities(authorities)
+        .build();
+    return authentication(
+        new UsernamePasswordAuthenticationToken(principal, null, authorities));
   }
 
   @Test
