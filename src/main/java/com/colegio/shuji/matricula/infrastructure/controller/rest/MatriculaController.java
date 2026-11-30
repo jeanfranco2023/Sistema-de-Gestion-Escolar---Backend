@@ -50,6 +50,19 @@ public class MatriculaController {
         .body(bytes);
   }
 
+  @GetMapping(value = "/{id}/ficha-pdf", produces = org.springframework.http.MediaType.APPLICATION_PDF_VALUE)
+  @PreAuthorize("hasAnyRole('DIRECCION','ADMINISTRADOR','SECRETARIA')")
+  @Operation(summary = "Descargar ficha completa de matrícula en PDF")
+  public org.springframework.http.ResponseEntity<byte[]> descargarFichaPdf(@PathVariable @Positive Long id) {
+    byte[] bytes = constanciaService.generarFichaPdf(id);
+    return org.springframework.http.ResponseEntity.ok()
+        .contentType(org.springframework.http.MediaType.APPLICATION_PDF)
+        .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+            "attachment; filename=ficha-matricula-" + id + ".pdf")
+        .header(org.springframework.http.HttpHeaders.CACHE_CONTROL, "private, no-store")
+        .body(bytes);
+  }
+
   @GetMapping("/presencial/importe")
   @PreAuthorize("hasAnyRole('DIRECCION','ADMINISTRADOR','SECRETARIA')")
   public java.math.BigDecimal importeEfectivoPresencial() {
