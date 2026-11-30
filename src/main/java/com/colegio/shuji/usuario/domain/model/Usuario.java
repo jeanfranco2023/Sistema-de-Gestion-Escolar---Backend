@@ -45,6 +45,7 @@ public class Usuario {
 
   private LocalDateTime fechaCreacion;
   private LocalDateTime fechaActualizacion;
+  private LocalDateTime fechaUltimoCambioPassword;
 
   public boolean tieneRol(String codigoRol) {
     if (roles == null || codigoRol == null) {
@@ -69,7 +70,16 @@ public class Usuario {
 
   public void cambiarPassword(String nuevoPasswordHash) {
     this.usuarioPassword = nuevoPasswordHash;
-    this.fechaActualizacion = LocalDateTime.now();
+    LocalDateTime ahora = LocalDateTime.now();
+    this.fechaUltimoCambioPassword = ahora;
+    this.fechaActualizacion = ahora;
+  }
+
+  public boolean estaPasswordVencida(int diasExpiracion, LocalDateTime ahora) {
+    if (diasExpiracion <= 0 || fechaUltimoCambioPassword == null || ahora == null) {
+      return false;
+    }
+    return fechaUltimoCambioPassword.plusDays(diasExpiracion).isBefore(ahora);
   }
 
   public void marcarCambioPasswordInicialPendiente() {
@@ -133,5 +143,6 @@ public class Usuario {
     activo = true;
     fechaCreacion = ahora;
     fechaActualizacion = ahora;
+    fechaUltimoCambioPassword = ahora;
   }
 }

@@ -25,6 +25,7 @@ public interface UserMapper {
   @Mapping(target = "fechaCreacion", ignore = true)
   @Mapping(target = "fechaActualizacion", ignore = true)
   @Mapping(target = "debeCambiarPassword", ignore = true)
+  @Mapping(target = "fechaUltimoCambioPassword", ignore = true)
   @Mapping(target = "fechaIngreso", ignore = true)
   @Mapping(target = "estadoLaboral", ignore = true)
   Usuario toDomain(RegisterUserRequestDto dto);

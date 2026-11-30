@@ -21,5 +21,6 @@ public class AuthResponseDto {
 
   private Long expiresIn;
   private boolean debeCambiarPassword;
+  private boolean passwordExpirada;
   private UserResponseDto user;
 }

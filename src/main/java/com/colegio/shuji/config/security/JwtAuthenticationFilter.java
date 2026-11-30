@@ -40,6 +40,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
   @Autowired(required = false)
   private JwtAuthCache authCache;
 
+  @org.springframework.beans.factory.annotation.Value("${app.security.password.expiracion-dias:90}")
+  private int passwordExpiracionDias = 90;
+
   @Autowired
   public JwtAuthenticationFilter(
       JwtTokenProvider tokenProvider,
@@ -108,7 +111,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
           Usuario usuario = usuarioOpt.get();
 
-          if (Boolean.TRUE.equals(usuario.getDebeCambiarPassword())) {
+          boolean passwordExpirada =
+              usuario.estaPasswordVencida(passwordExpiracionDias, java.time.LocalDateTime.now());
+          if (Boolean.TRUE.equals(usuario.getDebeCambiarPassword()) || passwordExpirada) {
             String uri = request.getRequestURI();
             boolean uriPermitida = "/api/v1/auth/cambiar-password-inicial".equals(uri)
                 || "/api/v1/auth/refresh".equals(uri)
@@ -117,7 +122,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
               response.setStatus(HttpServletResponse.SC_FORBIDDEN);
               response.setContentType("application/json");
               response.setCharacterEncoding("UTF-8");
-              response.getWriter().write("{\"success\":false,\"status\":403,\"errorCode\":\"PASSWORD_CHANGE_REQUIRED\",\"message\":\"Debe cambiar su contraseña inicial antes de acceder a los recursos del sistema.\"}");
+              String mensaje = passwordExpirada
+                  ? "Clave vencida: debe actualizar su contraseña antes de continuar."
+                  : "Debe cambiar su contraseña inicial antes de acceder a los recursos del sistema.";
+              response.getWriter().write("{\"success\":false,\"status\":403,\"errorCode\":\"PASSWORD_CHANGE_REQUIRED\",\"message\":\"" + mensaje + "\"}");
               return;
             }
           }

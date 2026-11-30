@@ -100,6 +100,9 @@ public class UsuarioEntity {
   @Column(name = "fecha_actualizacion", nullable = false)
   private LocalDateTime fechaActualizacion;
 
+  @Column(name = "fecha_ultimo_cambio_password", nullable = false)
+  private LocalDateTime fechaUltimoCambioPassword;
+
   @PrePersist
   public void prePersist() {
     if (this.activo == null) {
@@ -108,6 +111,9 @@ public class UsuarioEntity {
     LocalDateTime now = LocalDateTime.now();
     if (this.fechaCreacion == null) {
       this.fechaCreacion = now;
+    }
+    if (this.fechaUltimoCambioPassword == null) {
+      this.fechaUltimoCambioPassword = now;
     }
     this.fechaActualizacion = now;
   }

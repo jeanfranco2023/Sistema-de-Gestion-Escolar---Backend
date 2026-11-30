@@ -57,6 +57,9 @@ public class AuthService implements LoginUseCase, RegisterUserUseCase, RefreshTo
   private final UserMapper userMapper;
   private final AuditContextPort auditoria;
 
+  @org.springframework.beans.factory.annotation.Value("${app.security.password.expiracion-dias:90}")
+  private int passwordExpiracionDias = 90;
+
   @Override
   public AuthResponseDto login(LoginRequestDto loginRequest, String ipAddress, String userAgent) {
     log.info("Intento de inicio de sesión para el usuario/email: {}", loginRequest.getUsername());
@@ -110,12 +113,17 @@ public class AuthService implements LoginUseCase, RegisterUserUseCase, RefreshTo
         usuario.getUsername(),
         usuario.getId());
 
+    boolean passwordExpirada =
+        usuario.estaPasswordVencida(passwordExpiracionDias, LocalDateTime.now());
+    boolean debeCambiar = Boolean.TRUE.equals(usuario.getDebeCambiarPassword()) || passwordExpirada;
+
     return AuthResponseDto.builder()
         .accessToken(accessToken)
         .refreshToken(refreshToken)
         .tokenType("Bearer")
         .expiresIn(jwtTokenProvider.getJwtExpirationMs())
-        .debeCambiarPassword(Boolean.TRUE.equals(usuario.getDebeCambiarPassword()))
+        .debeCambiarPassword(debeCambiar)
+        .passwordExpirada(passwordExpirada)
         .user(userMapper.toResponseDto(usuario))
         .build();
   }
@@ -230,12 +238,16 @@ public class AuthService implements LoginUseCase, RegisterUserUseCase, RefreshTo
 
     log.info("Token renovado exitosamente para usuario: {}", usuario.getUsername());
 
+    boolean passwordExpirada = usuario.estaPasswordVencida(passwordExpiracionDias, ahora);
+    boolean debeCambiar = Boolean.TRUE.equals(usuario.getDebeCambiarPassword()) || passwordExpirada;
+
     return AuthResponseDto.builder()
         .accessToken(newAccessToken)
         .refreshToken(newRefreshToken)
         .tokenType("Bearer")
         .expiresIn(jwtTokenProvider.getJwtExpirationMs())
-        .debeCambiarPassword(Boolean.TRUE.equals(usuario.getDebeCambiarPassword()))
+        .debeCambiarPassword(debeCambiar)
+        .passwordExpirada(passwordExpirada)
         .user(userMapper.toResponseDto(usuario))
         .build();
   }

@@ -60,7 +60,10 @@ public class AuthController {
     String userAgent = request.getHeader("User-Agent");
 
     AuthResponseDto response = loginUseCase.login(loginRequest, ipAddress, userAgent);
-    return ResponseEntity.ok(ApiResponse.ok(response, "Inicio de sesión exitoso"));
+    String msg = response.isPasswordExpirada()
+        ? "Clave vencida: debe actualizar su contraseña para continuar"
+        : "Inicio de sesión exitoso";
+    return ResponseEntity.ok(ApiResponse.ok(response, msg));
   }
 
   @Operation(

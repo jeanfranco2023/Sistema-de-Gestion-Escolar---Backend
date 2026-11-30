@@ -75,6 +75,8 @@ app:
     allow-credentials: true
   security:
     behind-trusted-proxy: ${APP_SECURITY_BEHIND_TRUSTED_PROXY:false}
+    password:
+      expiracion-dias: ${APP_PASSWORD_EXPIRACION_DIAS:90}
   mail:
     from: ${SMTP_FROM:}
   tesoreria:
