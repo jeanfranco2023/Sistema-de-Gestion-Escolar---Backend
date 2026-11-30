@@ -49,6 +49,8 @@ public class AuditoriaAccesoFilter extends OncePerRequestFilter {
       String userAgent = request.getHeader("User-Agent");
       int estadoFinal = estado;
       Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+      Object attrIntentado = request.getAttribute("AUDIT_ATTEMPTED_USERNAME");
+      String usuarioIntentado = attrIntentado instanceof String s ? s : null;
       Long usuarioId =
           authentication != null && authentication.getPrincipal() instanceof UserPrincipal principal
               ? principal.getId()
@@ -64,7 +66,8 @@ public class AuditoriaAccesoFilter extends OncePerRequestFilter {
                   userAgent,
                   duracionMs,
                   usuarioId,
-                  authentication);
+                  authentication,
+                  usuarioIntentado);
             } catch (RuntimeException ex) {
               log.error("No se pudo persistir el registro de acceso a la API", ex);
             }

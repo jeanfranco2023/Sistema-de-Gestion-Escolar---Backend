@@ -28,6 +28,29 @@ public class AuditoriaAccesoService {
       long duracionMs,
       Long usuarioId,
       Authentication authentication) {
+    registrar(
+        metodo,
+        ruta,
+        estadoHttp,
+        direccionIp,
+        agenteUsuario,
+        duracionMs,
+        usuarioId,
+        authentication,
+        null);
+  }
+
+  @Transactional(propagation = Propagation.REQUIRES_NEW)
+  public void registrar(
+      String metodo,
+      String ruta,
+      int estadoHttp,
+      String direccionIp,
+      String agenteUsuario,
+      long duracionMs,
+      Long usuarioId,
+      Authentication authentication,
+      String usuarioIntentado) {
     boolean autenticado =
         authentication != null
             && authentication.isAuthenticated()
@@ -35,7 +58,10 @@ public class AuditoriaAccesoService {
 
     var evento = new AuditoriaAccesoEntity();
     evento.setSolicitudId(UUID.randomUUID().toString());
-    evento.setUsuarioNombre(autenticado ? limitar(authentication.getName(), 100) : "ANONIMO");
+    String nombreNoAutenticado =
+        StringUtils.hasText(usuarioIntentado) ? limitar(usuarioIntentado.trim(), 100) : "ANONIMO";
+    evento.setUsuarioNombre(
+        autenticado ? limitar(authentication.getName(), 100) : nombreNoAutenticado);
     evento.setRoles(
         autenticado
             ? authentication.getAuthorities().stream()
@@ -74,7 +100,23 @@ public class AuditoriaAccesoService {
     if (u == null && m == null && r == null) {
       return repository.findAllByOrderByFechaEventoDesc(pageable);
     }
-    return repository.filtrar(u, m, r, pageable);
+    org.springframework.data.jpa.domain.Specification<AuditoriaAccesoEntity> spec =
+        (root, query, cb) -> {
+          var predicates = new java.util.ArrayList<jakarta.persistence.criteria.Predicate>();
+          if (u != null) {
+            predicates.add(
+                cb.like(cb.lower(root.get("usuarioNombre")), "%" + u.toLowerCase(java.util.Locale.ROOT) + "%"));
+          }
+          if (m != null) {
+            predicates.add(cb.equal(cb.upper(root.get("metodo")), m.toUpperCase(java.util.Locale.ROOT)));
+          }
+          if (r != null) {
+            predicates.add(
+                cb.like(cb.lower(root.get("ruta")), "%" + r.toLowerCase(java.util.Locale.ROOT) + "%"));
+          }
+          return cb.and(predicates.toArray(jakarta.persistence.criteria.Predicate[]::new));
+        };
+    return repository.findAll(spec, pageable);
   }
 
   private static String rutaAuditable(String ruta) {

@@ -56,6 +56,7 @@ public class AuthController {
   public ResponseEntity<ApiResponse<AuthResponseDto>> login(
       @Valid @RequestBody LoginRequestDto loginRequest, HttpServletRequest request) {
 
+    request.setAttribute("AUDIT_ATTEMPTED_USERNAME", loginRequest.getUsername());
     String ipAddress = extractClientIp(request);
     String userAgent = request.getHeader("User-Agent");
 
