@@ -155,6 +155,7 @@ supabase:
     service-role-key: ${SUPABASE_SERVICE_ROLE_KEY:}
     bucket: ${SUPABASE_DOCUMENTOS_BUCKET:matricula-documentos}
     justifications-bucket: ${SUPABASE_JUSTIFICACIONES_BUCKET:asistencia-justificaciones}
+    expedientes-bucket: ${SUPABASE_EXPEDIENTES_BUCKET:expedientes-empleados}
     signed-url-seconds: ${SUPABASE_DOCUMENTOS_SIGNED_URL_SECONDS:60}
 
 management:

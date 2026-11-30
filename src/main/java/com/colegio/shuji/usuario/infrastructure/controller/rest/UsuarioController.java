@@ -222,7 +222,7 @@ public class UsuarioController {
       summary = "Obtener un enlace temporal de descarga del expediente de empleado",
       description = "Solo Dirección puede generar el enlace firmado de corta duración para un documento del empleado indicado.")
   @GetMapping("/{id}/documentos/{documentoId}/descarga")
-  @PreAuthorize("hasAnyRole('DIRECCION','ADMINISTRADOR','SECRETARIA')")
+  @PreAuthorize("hasAnyRole('DIRECCION','ADMINISTRADOR')")
   public ResponseEntity<ApiResponse<String>> obtenerEnlaceDescargaDocumento(
       @Parameter(description = "ID del usuario empleado", required = true) @PathVariable("id") Long id,
       @Parameter(description = "ID del documento", required = true) @PathVariable("documentoId") Long documentoId) {
