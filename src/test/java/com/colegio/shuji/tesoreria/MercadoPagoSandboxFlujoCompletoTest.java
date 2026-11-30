@@ -12,18 +12,22 @@ import com.colegio.shuji.matricula.application.port.out.EstudianteRepositoryPort
 import com.colegio.shuji.matricula.application.port.out.MatriculaRepositoryPort;
 import com.colegio.shuji.shared.application.port.out.ActorActualPort;
 import com.colegio.shuji.shared.domain.exception.BusinessException;
+import com.colegio.shuji.shared.infrastructure.controller.exception.GlobalExceptionHandler;
 import com.colegio.shuji.tesoreria.application.dto.in.CobroExtraordinarioRequest;
 import com.colegio.shuji.tesoreria.application.dto.in.CrearPreferenciaMercadoPagoDto;
 import com.colegio.shuji.tesoreria.application.dto.in.ProcesarPagoWebhookRequestDto;
 import com.colegio.shuji.tesoreria.application.dto.out.PreferenciaMercadoPagoResponseDto;
 import com.colegio.shuji.tesoreria.application.dto.out.TransaccionResponseDto;
 import com.colegio.shuji.tesoreria.application.mapper.TesoreriaMapper;
+import com.colegio.shuji.tesoreria.application.port.in.ConsultarSaldosAgregadosUseCase;
 import com.colegio.shuji.tesoreria.application.port.in.EmitirComprobanteUseCase;
+import com.colegio.shuji.tesoreria.application.port.in.GenerarCronogramaPensionesUseCase;
 import com.colegio.shuji.tesoreria.application.port.out.ConceptoCobroRepositoryPort;
 import com.colegio.shuji.tesoreria.application.port.out.MercadoPagoPort;
 import com.colegio.shuji.tesoreria.application.port.out.ObligacionRepositoryPort;
 import com.colegio.shuji.tesoreria.application.port.out.PagoRepositoryPort;
 import com.colegio.shuji.tesoreria.application.port.out.VerificarPagoPort;
+import com.colegio.shuji.tesoreria.application.port.in.RevertirPagoUseCase;
 import com.colegio.shuji.tesoreria.application.service.TesoreriaService;
 import com.colegio.shuji.tesoreria.domain.enums.EstadoObligacion;
 import com.colegio.shuji.tesoreria.domain.enums.EstadoPago;
@@ -35,8 +39,13 @@ import com.colegio.shuji.tesoreria.domain.model.ConceptoCobro;
 import com.colegio.shuji.tesoreria.domain.model.ObligacionPago;
 import com.colegio.shuji.tesoreria.domain.model.PagoTransaccion;
 import com.colegio.shuji.tesoreria.infrastructure.controller.rest.WebhookController;
+import com.colegio.shuji.tesoreria.infrastructure.controller.rest.TesoreriaController;
+import com.colegio.shuji.tesoreria.infrastructure.adapter.ComprobanteMatriculaPdfAdapter;
+import com.colegio.shuji.tesoreria.infrastructure.adapter.MercadoPagoHttpAdapter;
 import com.colegio.shuji.tesoreria.infrastructure.security.MercadoPagoWebhookSignatureValidator;
+import com.sun.net.httpserver.HttpServer;
 import java.math.BigDecimal;
+import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -48,12 +57,17 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class MercadoPagoSandboxFlujoCompletoTest {
 
@@ -70,23 +84,7 @@ class MercadoPagoSandboxFlujoCompletoTest {
 
   @BeforeEach
   void setUp() {
-    service =
-        new TesoreriaService(
-            mapper,
-            obligaciones,
-            pagos,
-            conceptos,
-            matriculas,
-            mock(EstudianteRepositoryPort.class),
-            mock(AnioLectivoRepositoryPort.class),
-            mock(VerificarPagoPort.class),
-            mercadoPago,
-            comprobantes,
-            actor,
-            mock(ApoderadoRepositoryPort.class),
-            mock(EstudianteApoderadoRepositoryPort.class),
-            mock(GestionarPagoMatriculaPublicaUseCase.class));
-    ReflectionTestUtils.setField(service, "mercadoPagoSandbox", true);
+    service = crearService(mercadoPago);
     when(actor.tieneRol(anyString())).thenReturn(false);
     when(pagos.guardar(any(PagoTransaccion.class)))
         .thenAnswer(
@@ -110,6 +108,26 @@ class MercadoPagoSandboxFlujoCompletoTest {
                   p.getEstadoPago(),
                   p.getPayloadWebhook());
             });
+  }
+
+  private TesoreriaService crearService(MercadoPagoPort pasarela) {
+    var creado = new TesoreriaService(
+        mapper,
+        obligaciones,
+        pagos,
+        conceptos,
+        matriculas,
+        mock(EstudianteRepositoryPort.class),
+        mock(AnioLectivoRepositoryPort.class),
+        mock(VerificarPagoPort.class),
+        pasarela,
+        comprobantes,
+        actor,
+        mock(ApoderadoRepositoryPort.class),
+        mock(EstudianteApoderadoRepositoryPort.class),
+        mock(GestionarPagoMatriculaPublicaUseCase.class));
+    ReflectionTestUtils.setField(creado, "mercadoPagoSandbox", true);
+    return creado;
   }
 
   @Test
@@ -231,6 +249,160 @@ class MercadoPagoSandboxFlujoCompletoTest {
     assertNotNull(conciliada);
     assertEquals(EstadoPago.APROBADO, conciliada.estadoPago());
     assertEquals(41L, conciliada.obligacionPagoId());
+  }
+
+  @Test
+  @DisplayName("RF22 - Flujo HTTP local: preferencia, webhook firmado/repetido, conciliación y rechazo")
+  void flujoCompletoConServidorLocalDeMercadoPago() throws Exception {
+    var peticiones = new ArrayList<String>();
+    var cuerpoPreferencia = new String[1];
+    HttpServer servidor = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    servidor.createContext("/", exchange -> {
+      String path = exchange.getRequestURI().getPath();
+      peticiones.add(exchange.getRequestURI().toString());
+      String respuesta;
+      int statusCode = 200;
+      if ("/users/me".equals(path)) {
+        respuesta = "{\"id\":77,\"country_id\":\"PE\",\"tags\":[\"test_user\"]}";
+      } else if ("/checkout/preferences".equals(path)) {
+        cuerpoPreferencia[0] = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+        respuesta = "{\"id\":\"pref-local-40\",\"init_point\":\"https://www.mercadopago.com.pe/checkout/local\",\"sandbox_init_point\":\"https://sandbox.mercadopago.com.pe/checkout/local\"}";
+      } else if ("/v1/payments/search".equals(path)) {
+        respuesta = "{\"results\":[{\"id\":9002,\"external_reference\":\"41\"}]}";
+      } else if ("/v1/payments/9001".equals(path)) {
+        respuesta = pagoLocal(9001, 40, "approved");
+      } else if ("/v1/payments/9002".equals(path)) {
+        respuesta = pagoLocal(9002, 41, "approved");
+      } else if ("/v1/payments/9003".equals(path)) {
+        respuesta = pagoLocal(9003, 42, "rejected");
+      } else {
+        statusCode = 404;
+        respuesta = "{\"error\":\"not-found\"}";
+      }
+      byte[] bytes = respuesta.getBytes(StandardCharsets.UTF_8);
+      exchange.getResponseHeaders().set("Content-Type", "application/json");
+      exchange.sendResponseHeaders(statusCode, bytes.length);
+      try (var output = exchange.getResponseBody()) { output.write(bytes); }
+    });
+    servidor.start();
+    try {
+      var adaptador = new MercadoPagoHttpAdapter(
+          "http://127.0.0.1:" + servidor.getAddress().getPort(),
+          "APP_USR-local-test", "public-local-test", "colegio.edu.pe", "");
+      var servicioLocal = crearService(adaptador);
+      var obligacionesPrueba = Map.of(
+          40L, obligacionPendiente(40L, (short) 3),
+          41L, obligacionPendiente(41L, (short) 4),
+          42L, obligacionPendiente(42L, (short) 5));
+      when(obligaciones.buscarPorId(anyLong())).thenAnswer(inv -> Optional.ofNullable(obligacionesPrueba.get(inv.getArgument(0))));
+      when(obligaciones.bloquearPorId(anyLong())).thenAnswer(inv -> Optional.ofNullable(obligacionesPrueba.get(inv.getArgument(0))));
+      when(conceptos.buscarPorId((short) 2))
+          .thenReturn(Optional.of(ConceptoCobro.builder().id((short) 2).nombre("Pensión").build()));
+      var pagosGuardados = new ArrayList<PagoTransaccion>();
+      var siguientePagoId = new AtomicLong(1000);
+      when(pagos.buscarPorPasarelaTransaccionId(anyString())).thenAnswer(inv ->
+          pagosGuardados.stream()
+              .filter(p -> inv.getArgument(0).equals(p.getPasarelaTransaccionId()))
+              .toList());
+      doAnswer(inv -> {
+        PagoTransaccion pago = inv.getArgument(0);
+        pago.setId(siguientePagoId.getAndIncrement());
+        pagosGuardados.add(pago);
+        return pago;
+      }).when(pagos).guardar(any(PagoTransaccion.class));
+
+      var preferencia = servicioLocal.crearPreferenciaMercadoPago(
+          new CrearPreferenciaMercadoPagoDto(40L, null, null));
+      assertEquals("pref-local-40", preferencia.preferenceId());
+      assertTrue(cuerpoPreferencia[0].contains("\"external_reference\":\"40\""));
+
+      String secretoSoloDePrueba = java.util.UUID.randomUUID().toString()
+          + java.util.UUID.randomUUID().toString();
+      Instant ahora = Instant.parse("2026-11-30T03:00:00Z");
+      var firma = new MercadoPagoWebhookSignatureValidator(
+          secretoSoloDePrueba, "", Optional.of(Clock.fixed(ahora, ZoneOffset.UTC)));
+      var webhook = MockMvcBuilders.standaloneSetup(new WebhookController(servicioLocal, firma)).build();
+      String requestId = "req-local-9001";
+      String timestamp = String.valueOf(ahora.getEpochSecond());
+      String firmaAprobado = firmarWebhook(secretoSoloDePrueba, "9001", requestId, timestamp);
+      webhook.perform(post("/api/v1/pagos/webhook/mercadopago")
+              .param("data.id", "9001")
+              .param("type", "payment.updated")
+              .header("x-signature", firmaAprobado)
+              .header("x-request-id", requestId)
+              .contentType("application/json")
+              .content("{\"type\":\"payment\"}"))
+          .andExpect(status().isOk());
+      assertEquals(1, pagosGuardados.size());
+      assertEquals(EstadoPago.APROBADO, pagosGuardados.getFirst().getEstadoPago());
+      webhook.perform(post("/api/v1/pagos/webhook/mercadopago")
+              .param("data.id", "9001")
+              .param("type", "payment.updated")
+              .header("x-signature", firmaAprobado)
+              .header("x-request-id", requestId)
+              .contentType("application/json")
+              .content("{\"type\":\"payment\"}"))
+          .andExpect(status().isOk());
+      assertEquals(1, pagosGuardados.size());
+      verify(comprobantes, times(1)).emitirAutomaticoParaPago(1000L, TipoComprobante.BOLETA, "B001");
+
+      var conciliado = servicioLocal.confirmarPagoMercadoPago(41L);
+      assertNotNull(conciliado);
+      assertEquals("9002", conciliado.pasarelaTransaccionId());
+      assertEquals(2, pagosGuardados.size());
+
+      String firmaRechazado = firmarWebhook(secretoSoloDePrueba, "9003", "req-local-9003", timestamp);
+      webhook.perform(post("/api/v1/pagos/webhook/mercadopago")
+              .param("data.id", "9003")
+              .param("type", "payment.updated")
+              .header("x-signature", firmaRechazado)
+              .header("x-request-id", "req-local-9003")
+              .contentType("application/json")
+              .content("{\"type\":\"payment\"}"))
+          .andExpect(status().isOk());
+      assertEquals(2, pagosGuardados.size(), "Un pago rechazado no debe registrarse");
+      assertTrue(peticiones.contains("/checkout/preferences"));
+      assertTrue(peticiones.stream().anyMatch(p -> p.startsWith("/v1/payments/search?external_reference=41")));
+      assertTrue(peticiones.contains("/v1/payments/9001"));
+      assertTrue(peticiones.contains("/v1/payments/9002"));
+      assertTrue(peticiones.contains("/v1/payments/9003"));
+    } finally {
+      servidor.stop(0);
+    }
+  }
+
+  @Test
+  @DisplayName("RF22 - confirmar-pago sin token responde HTTP 400 controlado")
+  void confirmarPagoSinTokenRespondeErrorControlado() throws Exception {
+    var adaptadorSinToken = new MercadoPagoHttpAdapter("http://127.0.0.1:1", "", "", "", "");
+    var servicioSinToken = crearService(adaptadorSinToken);
+    when(obligaciones.buscarPorId(40L)).thenReturn(Optional.of(obligacionPendiente(40L, (short) 3)));
+    var controller = new TesoreriaController(
+        mock(GenerarCronogramaPensionesUseCase.class), servicioSinToken, mock(RevertirPagoUseCase.class),
+        mock(ConsultarSaldosAgregadosUseCase.class), mock(TesoreriaService.class),
+        mock(ComprobanteMatriculaPdfAdapter.class));
+    var mvc = MockMvcBuilders.standaloneSetup(controller)
+        .setControllerAdvice(new GlobalExceptionHandler())
+        .build();
+
+    mvc.perform(post("/api/v1/tesoreria/obligaciones/40/confirmar-pago"))
+        .andExpect(status().isBadRequest());
+  }
+
+  private static String pagoLocal(long id, long obligacionId, String estado) {
+    return "{\"id\":" + id + ",\"collector_id\":77,\"external_reference\":\"" + obligacionId
+        + "\",\"transaction_amount\":350.00,\"currency_id\":\"PEN\",\"payment_method_id\":\"yape\","
+        + "\"payment_type_id\":\"account_money\",\"status\":\"" + estado + "\",\"live_mode\":true}";
+  }
+
+  private static ObligacionPago obligacionPendiente(Long id, short numeroCuota) {
+    return ObligacionPago.builder()
+        .id(id).matriculaId(30L).conceptoId((short) 2).tipoConcepto(TipoConcepto.PENSION)
+        .numeroCuota(numeroCuota).fechaVencimiento(LocalDate.now().plusDays(15))
+        .montoBase(new BigDecimal("350.00")).montoMora(BigDecimal.ZERO)
+        .montoDescuento(BigDecimal.ZERO).totalPagado(BigDecimal.ZERO)
+        .saldoPendiente(new BigDecimal("350.00")).estado(EstadoObligacion.PENDIENTE)
+        .build();
   }
 
   @Test

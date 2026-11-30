@@ -249,6 +249,9 @@ public class MercadoPagoHttpAdapter implements MercadoPagoPort {
 
   @Override
   public java.util.Optional<VerificarPagoPort.PagoVerificado> buscarPagoAprobado(String referencia) {
+    if (accessToken == null || accessToken.isBlank()) {
+      throw new BusinessException("Mercado Pago no configurado (access token ausente)");
+    }
     var response = client.get().uri(apiUrl + "/v1/payments/search?external_reference={ref}&status=approved&sort=date_created&criteria=desc&limit=10", referencia)
         .header("Authorization", "Bearer " + accessToken).retrieve()
         .body(new ParameterizedTypeReference<Map<String, Object>>() {});

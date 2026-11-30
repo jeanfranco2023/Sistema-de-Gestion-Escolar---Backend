@@ -1095,6 +1095,7 @@ public class TesoreriaService
   private TransaccionResponseDto registrarPagoVerificado(PasarelaProveedor proveedor, VerificarPagoPort.PagoVerificado confirmado) {
     exigir(confirmado.obligacionPagoId() != null, "Referencia de obligación inválida");
     exigir(confirmado.aprobado() && "PEN".equals(confirmado.moneda()), "Pago no aprobado en soles");
+    boolean pagoYaRegistrado = !pagos.buscarPorPasarelaTransaccionId(confirmado.transaccionId()).isEmpty();
     var p =
         PagoTransaccion.builder()
             .obligacionPagoId(confirmado.obligacionPagoId())
@@ -1104,7 +1105,9 @@ public class TesoreriaService
             .metodoPago(confirmado.metodo())
             .build();
     var respuesta = registrar(p);
-    comprobantes.emitirAutomaticoParaPago(respuesta.id(), TipoComprobante.BOLETA, "B001");
+    if (!pagoYaRegistrado) {
+      comprobantes.emitirAutomaticoParaPago(respuesta.id(), TipoComprobante.BOLETA, "B001");
+    }
     return respuesta;
   }
 

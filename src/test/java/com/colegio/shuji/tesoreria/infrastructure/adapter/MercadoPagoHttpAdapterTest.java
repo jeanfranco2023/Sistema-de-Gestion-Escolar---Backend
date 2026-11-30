@@ -114,6 +114,12 @@ class MercadoPagoHttpAdapterTest {
     assertTrue(adapter.buscarPagoAprobado("otra-referencia").isEmpty());
   }
 
+  @Test void buscarPagoAprobadoSinTokenFallaAntesDeContactarUnServidor() {
+    var sinToken = new MercadoPagoHttpAdapter("http://127.0.0.1:1", "", "", "", "");
+    var error = assertThrows(BusinessException.class, () -> sinToken.buscarPagoAprobado("42"));
+    assertEquals("Mercado Pago no configurado (access token ausente)", error.getMessage());
+  }
+
   @Test void rechazaIdDistintoMonedaOImporteIncompletos() {
     pago = respuesta("yape", "debit_card", "false", "PEN", "350.00").replace("\"id\":123", "\"id\":999");
     assertThrows(BusinessException.class, () -> adapter.consultarPago("123"));
