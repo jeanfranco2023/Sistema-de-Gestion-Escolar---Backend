@@ -33,6 +33,7 @@ public class GeminiDocumentoMatriculaAdapter implements GeminiDocumentoMatricula
   private final String model;
   private final String fallbackModel;
   private final RestClient client;
+  private final String apiBaseUrl;
   private final ObjectMapper json;
 
   public GeminiDocumentoMatriculaAdapter(
@@ -41,6 +42,16 @@ public class GeminiDocumentoMatriculaAdapter implements GeminiDocumentoMatricula
       @Value("${app.matricula-publica.gemini.model:gemini-3.8-flash}") String model,
       @Value("${app.matricula-publica.gemini.fallback-model:gemini-2.5-flash}") String fallbackModel,
       ObjectMapper json) {
+    this(apiKey, configuredApiKeys, model, fallbackModel, json, "https://generativelanguage.googleapis.com");
+  }
+
+  GeminiDocumentoMatriculaAdapter(
+      String apiKey,
+      String configuredApiKeys,
+      String model,
+      String fallbackModel,
+      ObjectMapper json,
+      String apiBaseUrl) {
     var keys = new LinkedHashSet<String>();
     agregarClaves(keys, configuredApiKeys);
     agregarClaves(keys, apiKey);
@@ -48,6 +59,7 @@ public class GeminiDocumentoMatriculaAdapter implements GeminiDocumentoMatricula
     this.model = model;
     this.fallbackModel = fallbackModel;
     this.json = json;
+    this.apiBaseUrl = java.util.Objects.requireNonNull(apiBaseUrl).replaceAll("/+$", "");
     var factory = new JdkClientHttpRequestFactory(
         HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build());
     factory.setReadTimeout(Duration.ofSeconds(45));
@@ -235,7 +247,7 @@ public class GeminiDocumentoMatriculaAdapter implements GeminiDocumentoMatricula
 
   private Map<String, Object> generar(Map<String, Object> body, String modelo) {
     return client.post()
-        .uri("https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent", modelo)
+        .uri(apiBaseUrl + "/v1beta/models/{model}:generateContent", modelo)
         .header("x-goog-api-key", siguienteApiKey())
         .contentType(MediaType.APPLICATION_JSON)
         .body(body)

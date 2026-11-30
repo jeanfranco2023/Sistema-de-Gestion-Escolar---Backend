@@ -57,13 +57,14 @@ class SolicitudMatriculaVerificacionControllerTest {
     when(almacenDocumentos.guardar(eq(id),eq(tipo),any(),eq("application/pdf"))).thenReturn(archivo);
   }
 
-  void confirmarEvidencia(TipoDocumentoSolicitud tipo, Boolean dni, EstadoFirmaDigital estado, boolean iaDisponible) {
+  GeminiDocumentoMatriculaPort.Resultado confirmarEvidencia(TipoDocumentoSolicitud tipo, Boolean dni, EstadoFirmaDigital estado, boolean iaDisponible) {
     var analisis = ArgumentCaptor.forClass(GeminiDocumentoMatriculaPort.Resultado.class);
     var firma = ArgumentCaptor.forClass(FirmaDigitalDocumentoPort.Resultado.class);
     verify(solicitudes).guardarResultadoDocumento(eq(id),eq(token),eq(tipo),analisis.capture(),firma.capture(),eq(dni),isNull(),
         eq("privado"),eq("ruta-aleatoria.pdf"),eq("application/pdf"),eq(pdf.getSize()),matches("[0-9a-f]{64}"));
     assertEquals(estado,firma.getValue().estado());
     assertEquals(iaDisponible,analisis.getValue().disponible());
+    return analisis.getValue();
   }
 
   @Test void partidaIntegraFirmaReniecApiDniEIA() {
@@ -107,7 +108,8 @@ class SolicitudMatriculaVerificacionControllerTest {
     when(gemini.validar(eq(tipo),any(),anyString(),anyString(),anyString(),any()))
         .thenThrow(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE));
     controller.validarDocumento(id,tipo,token,pdf);
-    confirmarEvidencia(tipo,null,EstadoFirmaDigital.NO_APLICA,false);
+    var resultado = confirmarEvidencia(tipo,null,EstadoFirmaDigital.NO_APLICA,false);
+    assertTrue(resultado.observacion().contains("revisión manual"));
   }
   @Test void falloPersistiendoElResultadoLimpiaLaCargaNueva() {
     var tipo = TipoDocumentoSolicitud.RECIBO_SERVICIO;

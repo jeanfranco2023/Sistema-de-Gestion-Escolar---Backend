@@ -203,7 +203,7 @@ public class SolicitudMatriculaPublicaController {
               "No fue posible comparar la identidad para la presentación; vuelve a intentarlo.", ex);
         }
         resultado = new GeminiDocumentoMatriculaPort.Resultado(false, false, false,
-            "Análisis automático no disponible; vuelve a intentar la verificación.", false);
+            "Análisis automático no disponible; el documento queda pendiente de revisión manual.", false);
       } catch (com.colegio.shuji.shared.domain.exception.BusinessException ex) {
         if (modoPresentacion) {
           throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
