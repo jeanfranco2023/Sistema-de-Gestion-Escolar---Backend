@@ -165,32 +165,53 @@ public class ComprobanteMatriculaPdfAdapter {
         cs.stroke();
 
         BigDecimal monto = dto.montoTotal() != null ? dto.montoTotal() : BigDecimal.ZERO;
+        BigDecimal base = dto.montoBase() != null ? dto.montoBase() : monto;
+        BigDecimal mora = dto.montoMora() != null ? dto.montoMora() : BigDecimal.ZERO;
+        BigDecimal descuento = dto.montoDescuento() != null ? dto.montoDescuento() : BigDecimal.ZERO;
+        boolean conDesglose = mora.signum() > 0 || descuento.signum() > 0;
         String montoFmt = "S/ " + String.format(Locale.ROOT, "%.2f", monto);
+        String baseFmt = "S/ " + String.format(Locale.ROOT, "%.2f", base);
 
         dibujarTexto(cs, fontRegular, 8.5f, 55, currentY - 16, "01", 51 / 255f, 65 / 255f, 85 / 255f);
         String concepto = dto.concepto() != null && !dto.concepto().isBlank() ? dto.concepto() : "Derecho de Matricula Escolar";
         dibujarTexto(cs, fontRegular, 8.5f, 90, currentY - 16, concepto, 51 / 255f, 65 / 255f, 85 / 255f);
         dibujarTexto(cs, fontRegular, 8.5f, 380, currentY - 16, "1", 51 / 255f, 65 / 255f, 85 / 255f);
-        dibujarTexto(cs, fontRegular, 8.5f, 440, currentY - 16, montoFmt, 51 / 255f, 65 / 255f, 85 / 255f);
+        dibujarTexto(cs, fontRegular, 8.5f, 440, currentY - 16, baseFmt, 51 / 255f, 65 / 255f, 85 / 255f);
         dibujarTexto(cs, fontBold, 8.5f, 510, currentY - 16, montoFmt, 20 / 255f, 33 / 255f, 61 / 255f);
 
         currentY -= 24;
 
         // 5. RESUMEN DE TOTALES Y FORMA DE PAGO
+        float boxTotalesH = conDesglose ? 92 : 60;
         float boxTotalesW = 200;
         float boxTotalesX = pageWidth - 40 - boxTotalesW;
-        float boxTotalesY = currentY - 65;
+        float boxTotalesY = currentY - (boxTotalesH + 5);
 
         cs.setNonStrokingColor(248 / 255f, 250 / 255f, 252 / 255f);
-        cs.addRect(boxTotalesX, boxTotalesY, boxTotalesW, 60);
+        cs.addRect(boxTotalesX, boxTotalesY, boxTotalesW, boxTotalesH);
         cs.fill();
         cs.setStrokingColor(203 / 255f, 213 / 255f, 225 / 255f);
-        cs.addRect(boxTotalesX, boxTotalesY, boxTotalesW, 60);
+        cs.addRect(boxTotalesX, boxTotalesY, boxTotalesW, boxTotalesH);
         cs.stroke();
 
-        dibujarTexto(cs, fontRegular, 8.5f, boxTotalesX + 10, boxTotalesY + 44, "Moneda", 100 / 255f, 116 / 255f, 139 / 255f);
-        dibujarTexto(cs, fontBold, 8.5f, boxTotalesX + 140, boxTotalesY + 44, "PEN", 30 / 255f, 41 / 255f, 59 / 255f);
-
+        float lineaY = boxTotalesY + boxTotalesH - 16;
+        dibujarTexto(cs, fontRegular, 8.5f, boxTotalesX + 10, lineaY, "Moneda", 100 / 255f, 116 / 255f, 139 / 255f);
+        dibujarTexto(cs, fontBold, 8.5f, boxTotalesX + 140, lineaY, "PEN", 30 / 255f, 41 / 255f, 59 / 255f);
+        if (conDesglose) {
+          lineaY -= 14;
+          dibujarTexto(cs, fontRegular, 8f, boxTotalesX + 10, lineaY, "Monto base", 100 / 255f, 116 / 255f, 139 / 255f);
+          dibujarTexto(cs, fontRegular, 8f, boxTotalesX + 135, lineaY, baseFmt, 30 / 255f, 41 / 255f, 59 / 255f);
+          if (mora.signum() > 0) {
+            lineaY -= 14;
+            dibujarTexto(cs, fontRegular, 8f, boxTotalesX + 10, lineaY, "Mora (+)", 153 / 255f, 27 / 255f, 27 / 255f);
+            dibujarTexto(cs, fontBold, 8f, boxTotalesX + 135, lineaY, "S/ " + String.format(Locale.ROOT, "%.2f", mora), 153 / 255f, 27 / 255f, 27 / 255f);
+          }
+          if (descuento.signum() > 0) {
+            lineaY -= 14;
+            dibujarTexto(cs, fontRegular, 8f, boxTotalesX + 10, lineaY, "Descuento (-)", 22 / 255f, 101 / 255f, 52 / 255f);
+            dibujarTexto(cs, fontBold, 8f, boxTotalesX + 135, lineaY, "-S/ " + String.format(Locale.ROOT, "%.2f", descuento), 22 / 255f, 101 / 255f, 52 / 255f);
+          }
+        }
 
         // Barra total
         cs.setNonStrokingColor(20 / 255f, 33 / 255f, 61 / 255f);
@@ -205,16 +226,16 @@ public class ComprobanteMatriculaPdfAdapter {
         float boxPagoY = boxTotalesY;
 
         cs.setNonStrokingColor(240 / 255f, 253 / 255f, 244 / 255f);
-        cs.addRect(boxPagoX, boxPagoY, boxPagoW, 60);
+        cs.addRect(boxPagoX, boxPagoY, boxPagoW, boxTotalesH);
         cs.fill();
         cs.setStrokingColor(187 / 255f, 247 / 255f, 208 / 255f);
-        cs.addRect(boxPagoX, boxPagoY, boxPagoW, 60);
+        cs.addRect(boxPagoX, boxPagoY, boxPagoW, boxTotalesH);
         cs.stroke();
 
-        dibujarTexto(cs, fontBold, 9f, boxPagoX + 12, boxPagoY + 44, "ESTADO: PAGO VERIFICADO Y CONFORME", 22 / 255f, 101 / 255f, 52 / 255f);
-        dibujarTexto(cs, fontRegular, 8.5f, boxPagoX + 12, boxPagoY + 28, "Medio de pago: " + (dto.metodoPago() != null ? dto.metodoPago() : "EFECTIVO - CAJA"), 30 / 255f, 41 / 255f, 59 / 255f);
+        dibujarTexto(cs, fontBold, 9f, boxPagoX + 12, boxPagoY + boxTotalesH - 16, "ESTADO: PAGO VERIFICADO Y CONFORME", 22 / 255f, 101 / 255f, 52 / 255f);
+        dibujarTexto(cs, fontRegular, 8.5f, boxPagoX + 12, boxPagoY + boxTotalesH - 32, "Medio de pago: " + (dto.metodoPago() != null ? dto.metodoPago() : "EFECTIVO - CAJA"), 30 / 255f, 41 / 255f, 59 / 255f);
         if (dto.transaccionId() != null && !dto.transaccionId().isBlank()) {
-          dibujarTexto(cs, fontRegular, 8f, boxPagoX + 12, boxPagoY + 12, "Referencia / Op: " + dto.transaccionId(), 100 / 255f, 116 / 255f, 139 / 255f);
+          dibujarTexto(cs, fontRegular, 8f, boxPagoX + 12, boxPagoY + boxTotalesH - 48, "Referencia / Op: " + dto.transaccionId(), 100 / 255f, 116 / 255f, 139 / 255f);
         }
 
         currentY = boxTotalesY - 26;

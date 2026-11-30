@@ -42,7 +42,21 @@ public class ObligacionRepositoryAdapter implements ObligacionRepositoryPort {
   public List<ObligacionPago> guardarTodos(Collection<ObligacionPago> valores) {
     if (valores == null || valores.isEmpty()) return List.of();
     auditoria.syncCurrentUserFromSecurityContext();
-    var entidades = valores.stream().map(mapper::toEntity).toList();
+    var idsExistentes = valores.stream().map(ObligacionPago::getId).filter(java.util.Objects::nonNull).toList();
+    var entidadesPorId = idsExistentes.isEmpty()
+        ? java.util.Map.<Long, com.colegio.shuji.tesoreria.infrastructure.entity.ObligacionPagoEntity>of()
+        : repository.findAllById(idsExistentes).stream()
+            .collect(java.util.stream.Collectors.toMap(
+                com.colegio.shuji.tesoreria.infrastructure.entity.ObligacionPagoEntity::getId,
+                java.util.function.Function.identity()));
+    var entidades = valores.stream().map(valor -> {
+      if (valor.getId() != null && entidadesPorId.containsKey(valor.getId())) {
+        var existente = entidadesPorId.get(valor.getId());
+        mapper.actualizar(valor, existente);
+        return existente;
+      }
+      return mapper.toEntity(valor);
+    }).toList();
     var guardadas = repository.saveAll(entidades);
     repository.flush();
     return guardadas.stream().map(mapper::toDomain).toList();
@@ -83,5 +97,11 @@ public class ObligacionRepositoryAdapter implements ObligacionRepositoryPort {
 
   public List<ObligacionPago> buscarPorEstado(EstadoObligacion valor) {
     return repository.buscarPorEstado(valor).stream().map(mapper::toDomain).toList();
+  }
+
+  @Override
+  public List<ObligacionPago> buscarPorEstados(Collection<EstadoObligacion> estados) {
+    if (estados == null || estados.isEmpty()) return List.of();
+    return repository.buscarPorEstados(estados).stream().map(mapper::toDomain).toList();
   }
 }

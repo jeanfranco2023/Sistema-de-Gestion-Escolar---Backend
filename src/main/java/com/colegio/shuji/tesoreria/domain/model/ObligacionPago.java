@@ -32,7 +32,11 @@ public class ObligacionPago {
   private EstadoObligacion estado;
 
   public BigDecimal saldo() {
-    return montoBase.add(montoMora).subtract(montoDescuento).subtract(totalPagado);
+    BigDecimal base = montoBase != null ? montoBase : BigDecimal.ZERO;
+    BigDecimal mora = montoMora != null ? montoMora : BigDecimal.ZERO;
+    BigDecimal descuento = montoDescuento != null ? montoDescuento : BigDecimal.ZERO;
+    BigDecimal pagado = totalPagado != null ? totalPagado : BigDecimal.ZERO;
+    return base.add(mora).subtract(descuento).subtract(pagado).max(BigDecimal.ZERO);
   }
 
   public void validarPago(BigDecimal monto) {
@@ -48,12 +52,14 @@ public class ObligacionPago {
   public void aplicarDescuento(BigDecimal descuento) {
     if (descuento != null && descuento.signum() >= 0) {
       this.montoDescuento = descuento;
+      this.saldoPendiente = saldo();
     }
   }
 
   public void aplicarMora(BigDecimal mora) {
     if (mora != null && mora.signum() >= 0) {
       this.montoMora = mora;
+      this.saldoPendiente = saldo();
     }
   }
 

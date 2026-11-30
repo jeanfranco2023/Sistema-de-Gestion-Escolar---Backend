@@ -27,4 +27,7 @@ public interface JpaObligacionRepository extends JpaRepository<ObligacionPagoEnt
 
   @Query("select e from ObligacionPagoEntity e where e.estado = :valor order by e.id")
   List<ObligacionPagoEntity> buscarPorEstado(@Param("valor") EstadoObligacion valor);
+
+  @Query("select e from ObligacionPagoEntity e where e.estado in :estados order by e.id")
+  List<ObligacionPagoEntity> buscarPorEstados(@Param("estados") Collection<EstadoObligacion> estados);
 }

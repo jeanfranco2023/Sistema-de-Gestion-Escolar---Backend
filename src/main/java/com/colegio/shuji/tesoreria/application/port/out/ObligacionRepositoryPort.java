@@ -27,4 +27,9 @@ public interface ObligacionRepositoryPort {
   List<ObligacionPago> buscarPorConceptoId(Short valor);
 
   List<ObligacionPago> buscarPorEstado(EstadoObligacion valor);
+
+  default List<ObligacionPago> buscarPorEstados(Collection<EstadoObligacion> estados) {
+    if (estados == null || estados.isEmpty()) return List.of();
+    return listar().stream().filter(o -> estados.contains(o.getEstado())).toList();
+  }
 }

@@ -46,6 +46,7 @@ import com.colegio.shuji.tesoreria.domain.enums.TipoComprobante;
 import com.colegio.shuji.tesoreria.domain.enums.TipoConcepto;
 import com.colegio.shuji.tesoreria.domain.model.ObligacionPago;
 import com.colegio.shuji.tesoreria.domain.model.PagoTransaccion;
+import com.colegio.shuji.tesoreria.domain.model.PoliticaMoraDescuento;
 import com.colegio.shuji.tesoreria.application.dto.in.CobroExtraordinarioRequest;
 import com.colegio.shuji.tesoreria.application.dto.out.ComprobanteMatriculaPdfDto;
 import com.colegio.shuji.tesoreria.domain.model.ConceptoCobro;
@@ -80,6 +81,30 @@ public class TesoreriaService
 
   @org.springframework.beans.factory.annotation.Value("${integraciones.pagos.mercadopago.sandbox:false}")
   private boolean mercadoPagoSandbox;
+
+  @org.springframework.beans.factory.annotation.Value("${app.tesoreria.mora.habilitada:true}")
+  private boolean moraHabilitada = true;
+
+  @org.springframework.beans.factory.annotation.Value("${app.tesoreria.mora.solo-pensiones:true}")
+  private boolean moraSoloPensiones = true;
+
+  @org.springframework.beans.factory.annotation.Value("${app.tesoreria.mora.tasa-diaria-porcentaje:0.5}")
+  private BigDecimal moraTasaDiaria = new BigDecimal("0.5");
+
+  @org.springframework.beans.factory.annotation.Value("${app.tesoreria.mora.tope-porcentaje:20.0}")
+  private BigDecimal moraTopePorcentaje = new BigDecimal("20.0");
+
+  @org.springframework.beans.factory.annotation.Value("${app.tesoreria.mora.dias-gracia:0}")
+  private int moraDiasGracia = 0;
+
+  @org.springframework.beans.factory.annotation.Value("${app.tesoreria.descuento.habilitado:true}")
+  private boolean descuentoHabilitado = true;
+
+  @org.springframework.beans.factory.annotation.Value("${app.tesoreria.descuento.pronto-pago-dias-antes:5}")
+  private int descuentoProntoPagoDiasAntes = 5;
+
+  @org.springframework.beans.factory.annotation.Value("${app.tesoreria.descuento.pronto-pago-porcentaje:5.0}")
+  private BigDecimal descuentoProntoPagoPorcentaje = new BigDecimal("5.0");
 
   @org.springframework.beans.factory.annotation.Autowired(required = false)
   private SeccionRepositoryPort secciones;
@@ -377,7 +402,8 @@ public class TesoreriaService
     return new ComprobanteMatriculaPdfDto(folio, comprobante.tipoComprobante().name(),
         comprobante.fechaEmision(), pago.getMetodoPago().name(), pago.getPasarelaTransaccionId(),
         null, null, null, null, null, estudiante.nombreCompleto(), null, null,
-        matricula.getId().toString(), comprobante.montoTotal(), obligacion.getDescripcion());
+        matricula.getId().toString(), comprobante.montoTotal(), obligacion.getDescripcion(),
+        obligacion.getMontoBase(), obligacion.getMontoMora(), obligacion.getMontoDescuento());
   }
 
   public List<ObligacionResponseDto> generarCronograma(GenerarObligacionesAnualesRequestDto r) {
@@ -459,15 +485,15 @@ public class TesoreriaService
     return conNombres(List.of(mapper.toResponse(obligaciones.guardar(obligacion)))).getFirst();
   }
 
-  @Transactional(readOnly = true)
   public List<ObligacionResponseDto> obligacionesMatricula(Long id) {
-    var lista = (id == null || id <= 0)
-        ? obligaciones.listar()
-        : obligaciones.buscarPorMatriculaId(id);
+    boolean porMatricula = id != null && id > 0;
+    var lista = porMatricula
+        ? obligaciones.buscarPorMatriculaId(id)
+        : obligaciones.listar();
+    sincronizarMoraYDescuento(lista, LocalDate.now(ZoneId.of("America/Lima")), porMatricula);
     return conNombres(lista.stream().map(mapper::toResponse).toList());
   }
 
-  @Transactional(readOnly = true)
   public List<ObligacionResponseDto> misObligaciones() {
     var apoderado = apoderados.buscarPorUsuarioId(actor.usuarioId()).stream().findFirst();
     if (apoderado.isEmpty()) return List.of();
@@ -478,15 +504,16 @@ public class TesoreriaService
         .distinct()
         .toList();
     if (matriculaIds.isEmpty()) return List.of();
-    return conNombres(obligaciones.buscarPorMatriculaIds(matriculaIds).stream()
-        .map(mapper::toResponse).toList());
+    var lista = obligaciones.buscarPorMatriculaIds(matriculaIds);
+    sincronizarMoraYDescuento(lista, LocalDate.now(ZoneId.of("America/Lima")), true);
+    return conNombres(lista.stream().map(mapper::toResponse).toList());
   }
 
-  @Transactional(readOnly = true)
   public EstadoCuentaEstudianteResponseDto estadoCuenta(Long estudianteId) {
     var matriculaIds =
         matriculas.buscarPorEstudianteId(estudianteId).stream().map(m -> m.getId()).toList();
     var deudas = obligaciones.buscarPorMatriculaIds(matriculaIds);
+    sincronizarMoraYDescuento(deudas, LocalDate.now(ZoneId.of("America/Lima")), true);
     return new EstadoCuentaEstudianteResponseDto(
         estudianteId,
         conNombres(deudas.stream().map(mapper::toResponse).toList()),
@@ -494,6 +521,45 @@ public class TesoreriaService
             .filter(o -> o.getEstado() != EstadoObligacion.CANCELADO_POR_TRASLADO)
             .map(ObligacionPago::saldo)
             .reduce(BigDecimal.ZERO, BigDecimal::add));
+  }
+
+  public int actualizarMoraYDescuentoMasivo() {
+    var activas = obligaciones.buscarPorEstados(List.of(
+        EstadoObligacion.PENDIENTE,
+        EstadoObligacion.PAGADO_PARCIAL,
+        EstadoObligacion.VENCIDO));
+    return sincronizarMoraYDescuento(activas, LocalDate.now(ZoneId.of("America/Lima")), true);
+  }
+
+  PoliticaMoraDescuento politicaMoraDescuento() {
+    return PoliticaMoraDescuento.builder()
+        .moraHabilitada(moraHabilitada)
+        .soloPensiones(moraSoloPensiones)
+        .tasaDiariaPorcentaje(moraTasaDiaria)
+        .topePorcentaje(moraTopePorcentaje)
+        .diasGracia(moraDiasGracia)
+        .descuentoHabilitado(descuentoHabilitado)
+        .prontoPagoDiasAntes(descuentoProntoPagoDiasAntes)
+        .prontoPagoPorcentaje(descuentoProntoPagoPorcentaje)
+        .build();
+  }
+
+  private int sincronizarMoraYDescuento(
+      List<ObligacionPago> lista, LocalDate hoy, boolean persistir) {
+    if (lista == null || lista.isEmpty()) return 0;
+    var politica = politicaMoraDescuento();
+    var modificadas = new ArrayList<ObligacionPago>();
+    for (var obligacion : lista) {
+      if (politica.recalcular(obligacion, hoy)) {
+        modificadas.add(obligacion);
+      }
+    }
+    if (persistir && !modificadas.isEmpty()) {
+      for (int i = 0; i < modificadas.size(); i += 250) {
+        obligaciones.guardarTodos(modificadas.subList(i, Math.min(i + 250, modificadas.size())));
+      }
+    }
+    return modificadas.size();
   }
 
   private List<ObligacionResponseDto> conNombres(List<ObligacionResponseDto> filas) {
@@ -520,7 +586,10 @@ public class TesoreriaService
   static EstadoObligacion estadoParaConsulta(ObligacionResponseDto fila, LocalDate hoy) {
     if (fila.tipoConcepto() == TipoConcepto.PENSION
         && (fila.estado() == EstadoObligacion.PENDIENTE || fila.estado() == EstadoObligacion.PAGADO_PARCIAL)
-        && fila.fechaVencimiento().isBefore(hoy) && fila.saldoPendiente().signum() > 0) {
+        && fila.fechaVencimiento() != null
+        && fila.fechaVencimiento().isBefore(hoy)
+        && fila.saldoPendiente() != null
+        && fila.saldoPendiente().signum() > 0) {
       return EstadoObligacion.VENCIDO;
     }
     return fila.estado();

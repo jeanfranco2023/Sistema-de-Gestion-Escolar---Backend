@@ -77,6 +77,18 @@ app:
     behind-trusted-proxy: ${APP_SECURITY_BEHIND_TRUSTED_PROXY:false}
   mail:
     from: ${SMTP_FROM:}
+  tesoreria:
+    mora:
+      habilitada: ${TESORERIA_MORA_HABILITADA:true}
+      solo-pensiones: ${TESORERIA_MORA_SOLO_PENSIONES:true}
+      tasa-diaria-porcentaje: ${TESORERIA_MORA_TASA_DIARIA:0.5}
+      tope-porcentaje: ${TESORERIA_MORA_TOPE_PORCENTAJE:20.0}
+      dias-gracia: ${TESORERIA_MORA_DIAS_GRACIA:0}
+      cron: ${TESORERIA_MORA_CRON:0 5 0 * * *}
+    descuento:
+      habilitado: ${TESORERIA_DESCUENTO_HABILITADO:true}
+      pronto-pago-dias-antes: ${TESORERIA_DESCUENTO_PRONTO_PAGO_DIAS:5}
+      pronto-pago-porcentaje: ${TESORERIA_DESCUENTO_PRONTO_PAGO_PORCENTAJE:5.0}
   services:
     reniec:
       url: ${RENIEC_API_URL:https://api.reniec.gob.pe/v1}
