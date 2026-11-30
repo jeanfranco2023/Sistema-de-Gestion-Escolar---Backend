@@ -115,6 +115,27 @@ public class GlobalExceptionHandler {
     return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse);
   }
 
+  @ExceptionHandler(jakarta.validation.ConstraintViolationException.class)
+  public ResponseEntity<ErrorResponse> handleConstraintViolationException(
+      jakarta.validation.ConstraintViolationException ex, HttpServletRequest request) {
+    log.warn("Error de restricción en parámetros en {}: {}", request.getRequestURI(), ex.getMessage());
+    Map<String, String> errors = new HashMap<>();
+    ex.getConstraintViolations()
+        .forEach(
+            violation -> {
+              String path =
+                  violation.getPropertyPath() == null ? "parametro" : violation.getPropertyPath().toString();
+              errors.put(path, violation.getMessage());
+            });
+    ErrorResponse errorResponse =
+        ErrorResponse.ofValidation(
+            HttpStatus.BAD_REQUEST.value(),
+            "Parámetros de solicitud inválidos",
+            request.getRequestURI(),
+            errors);
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse);
+  }
+
   @ExceptionHandler(BusinessException.class)
   public ResponseEntity<ErrorResponse> handleBusinessException(
       BusinessException ex, HttpServletRequest request) {

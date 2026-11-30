@@ -138,6 +138,10 @@ public class ExpedienteEmpleadoService implements ExpedienteEmpleadoUseCase {
   @Transactional(readOnly = true)
   public List<ExpedienteEmpleadoDocumentoResponseDto> listarDocumentos(Long usuarioId) {
     log.debug("Listando documentos del expediente para usuario ID: {}", usuarioId);
+    userRepositoryPort
+        .findById(usuarioId)
+        .orElseThrow(
+            () -> new ResourceNotFoundException("Usuario no encontrado con ID: " + usuarioId));
     return expedienteRepo.listarPorUsuarioId(usuarioId).stream()
         .map(this::toDto)
         .toList();

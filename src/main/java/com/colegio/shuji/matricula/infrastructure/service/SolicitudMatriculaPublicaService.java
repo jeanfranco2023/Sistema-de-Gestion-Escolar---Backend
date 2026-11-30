@@ -1106,8 +1106,11 @@ public class SolicitudMatriculaPublicaService {
     var s = solicitudes.bloquearPorId(id).orElseThrow(() -> noEncontrada());
     if (s.getEstado() == EstadoSolicitudMatriculaPublica.MATRICULADA
         || s.getEstado() == EstadoSolicitudMatriculaPublica.RECHAZADA
-        || s.getEstado() == EstadoSolicitudMatriculaPublica.PAGO_CONFIRMADO_PENDIENTE_ASIGNACION) {
-      throw new ResponseStatusException(HttpStatus.CONFLICT, "La solicitud ya se encuentra tramitada o cerrada");
+        || s.getEstado() == EstadoSolicitudMatriculaPublica.PAGO_CONFIRMADO_PENDIENTE_ASIGNACION
+        || s.getEstado() == EstadoSolicitudMatriculaPublica.DOCUMENTOS_VALIDADOS
+        || s.getEstado() == EstadoSolicitudMatriculaPublica.PAGO_PENDIENTE) {
+      throw new ResponseStatusException(
+          HttpStatus.CONFLICT, "La solicitud ya recibió visto bueno o se encuentra tramitada");
     }
     for (TipoDocumentoSolicitud tipo : s.tiposRequeridos()) {
       s.actualizarDocumento(tipo, EstadoValidacionDocumento.VALIDADO,
