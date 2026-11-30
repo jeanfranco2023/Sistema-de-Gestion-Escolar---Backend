@@ -117,6 +117,15 @@ public class TesoreriaService
   @org.springframework.beans.factory.annotation.Autowired(required = false)
   private NivelRepositoryPort niveles;
 
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private com.colegio.shuji.tesoreria.application.port.out.ComprobantePagoCorreoPort correoComprobante;
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private com.colegio.shuji.usuario.application.port.out.UserRepositoryPort usuarios;
+
+  private static final org.slf4j.Logger log =
+      org.slf4j.LoggerFactory.getLogger(TesoreriaService.class);
+
   @Transactional(readOnly = true)
   public List<ConceptoCobroResponseDto> listarConceptos() {
     return conceptos.listar().stream().map(mapper::toResponse).toList();
@@ -436,10 +445,24 @@ public class TesoreriaService
       com.colegio.shuji.tesoreria.application.dto.out.ComprobanteResponseDto comprobante) {
     var matricula = requerido(matriculas.buscarPorId(obligacion.getMatriculaId()));
     var estudiante = requerido(estudiantes.buscarPorId(matricula.getEstudianteId()));
-    var apoderadoOpt = estudianteApoderados.buscarPorEstudianteId(estudiante.getId()).stream()
-        .filter(v -> Boolean.TRUE.equals(v.getEsResponsableEconomico()))
+    var vinculosEst = estudianteApoderados.buscarPorEstudianteId(estudiante.getId());
+    Long actorUsuarioId = actor != null && actor.tieneRol("APODERADO") ? actor.usuarioId() : null;
+    var apoderadosVinculados = vinculosEst.stream()
+        .map(v -> java.util.Map.entry(v, apoderados.buscarPorId(v.getApoderadoId()).orElse(null)))
+        .filter(e -> e.getValue() != null)
+        .toList();
+    var ap = apoderadosVinculados.stream()
+        .filter(e -> actorUsuarioId != null && actorUsuarioId.equals(e.getValue().getUsuarioId()))
+        .map(java.util.Map.Entry::getValue)
         .findFirst()
-        .flatMap(v -> apoderados.buscarPorId(v.getApoderadoId()));
+        .or(() -> apoderadosVinculados.stream()
+            .filter(e -> Boolean.TRUE.equals(e.getKey().getEsResponsableEconomico()))
+            .map(java.util.Map.Entry::getValue)
+            .findFirst())
+        .or(() -> apoderadosVinculados.stream().map(java.util.Map.Entry::getValue).findFirst())
+        .orElse(null);
+
+    String emailDestino = resolverEmailDestinoComprobante(ap, actorUsuarioId);
 
     String nivelGradoSeccion = null;
     if (matricula.getSeccionId() != null && secciones != null) {
@@ -457,7 +480,6 @@ public class TesoreriaService
 
     String folio = comprobante.serie() + "-"
         + String.format(java.util.Locale.ROOT, "%08d", comprobante.correlativo());
-    var ap = apoderadoOpt.orElse(null);
     return new ComprobanteMatriculaPdfDto(
         folio,
         comprobante.tipoComprobante().name(),
@@ -466,7 +488,7 @@ public class TesoreriaService
         pago.getPasarelaTransaccionId(),
         ap != null ? ap.nombreCompleto().trim() : null,
         ap != null ? ap.getNumeroDocumento() : null,
-        ap != null ? ap.getEmail() : null,
+        emailDestino,
         ap != null ? ap.getCelular() : null,
         ap != null ? ap.getDireccion() : null,
         estudiante.nombreCompleto(),
@@ -833,9 +855,8 @@ public class TesoreriaService
       p.setPayloadWebhook(java.util.Map.of("usuarioCajaId", actor.usuarioId()));
     }
     var respuesta = registrar(p);
-    if (extraordinario) {
-      comprobantes.emitirAutomaticoParaPago(respuesta.id(), TipoComprobante.BOLETA, "B001");
-    }
+    comprobantes.emitirAutomaticoParaPago(respuesta.id(), TipoComprobante.BOLETA, "B001");
+    notificarComprobantePorCorreo(r.obligacionPagoId(), respuesta.id());
     return respuesta;
   }
 
@@ -1105,7 +1126,54 @@ public class TesoreriaService
             .build();
     var respuesta = registrar(p);
     comprobantes.emitirAutomaticoParaPago(respuesta.id(), TipoComprobante.BOLETA, "B001");
+    notificarComprobantePorCorreo(confirmado.obligacionPagoId(), respuesta.id());
     return respuesta;
+  }
+
+  private String resolverEmailDestinoComprobante(
+      com.colegio.shuji.matricula.domain.model.Apoderado ap, Long actorUsuarioId) {
+    String emailAp = ap != null ? ap.getEmail() : null;
+    if (usuarios != null && actorUsuarioId != null) {
+      String emailActor = usuarios.findById(actorUsuarioId).map(u -> u.getEmail()).orElse(null);
+      if (esCorreoReal(emailActor)) {
+        return emailActor.trim();
+      }
+    }
+    if (usuarios != null && ap != null && ap.getUsuarioId() != null && !esCorreoReal(emailAp)) {
+      String emailCuenta = usuarios.findById(ap.getUsuarioId()).map(u -> u.getEmail()).orElse(null);
+      if (esCorreoReal(emailCuenta)) {
+        return emailCuenta.trim();
+      }
+    }
+    return emailAp;
+  }
+
+  private boolean esCorreoReal(String email) {
+    if (email == null || email.isBlank()) return false;
+    String normalizado = email.trim().toLowerCase(java.util.Locale.ROOT);
+    return normalizado.contains("@")
+        && !normalizado.endsWith(".test")
+        && !normalizado.endsWith(".invalid");
+  }
+
+  private void notificarComprobantePorCorreo(Long obligacionId, Long pagoId) {
+    if (correoComprobante == null || obligacionId == null || pagoId == null) {
+      return;
+    }
+    try {
+      var obligacion = obligaciones.buscarPorId(obligacionId).orElse(null);
+      var pago = pagos.buscarPorId(pagoId).orElse(null);
+      if (obligacion == null || pago == null) {
+        return;
+      }
+      var comprobante = comprobantes.emitirAutomaticoParaPago(pagoId, TipoComprobante.BOLETA, "B001");
+      var dto = armarComprobantePdfDto(obligacion, pago, comprobante);
+      if (dto.emailApoderado() != null && !dto.emailApoderado().isBlank()) {
+        correoComprobante.enviarComprobantePago(dto);
+      }
+    } catch (Exception ex) {
+      log.warn("No se pudo preparar correo de comprobante para pago {}: {}", pagoId, ex.getMessage());
+    }
   }
 
   public TransaccionResponseDto revertir(RevertirPagoRequestDto r) {
