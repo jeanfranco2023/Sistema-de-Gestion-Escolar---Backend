@@ -8,7 +8,7 @@ services:
     dockerfilePath: ./Dockerfile
     dockerContext: .
     autoDeployTrigger: commit
-    healthCheckPath: /actuator/health
+    healthCheckPath: /actuator/health/readiness
     previews:
       generation: "off"
     envVars:
