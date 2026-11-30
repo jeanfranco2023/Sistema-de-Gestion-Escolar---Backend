@@ -35,6 +35,20 @@ public class MatriculaController {
   private final ProcesarMatriculaUseCase matriculas;
   private final LiberarReservasVencidasUseCase reservas;
   private final com.colegio.shuji.matricula.infrastructure.service.MatriculaPresencialService presencialService;
+  private final com.colegio.shuji.matricula.infrastructure.service.ConstanciaMatriculaService constanciaService;
+
+  @GetMapping(value = "/{id}/constancia", produces = org.springframework.http.MediaType.APPLICATION_PDF_VALUE)
+  @PreAuthorize("hasAnyRole('DIRECCION','ADMINISTRADOR','SECRETARIA','APODERADO')")
+  @Operation(summary = "Descargar constancia oficial de matrícula en PDF")
+  public org.springframework.http.ResponseEntity<byte[]> descargarConstancia(@PathVariable @Positive Long id) {
+    byte[] bytes = constanciaService.generarConstanciaPdf(id);
+    return org.springframework.http.ResponseEntity.ok()
+        .contentType(org.springframework.http.MediaType.APPLICATION_PDF)
+        .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+            "attachment; filename=constancia-matricula-" + id + ".pdf")
+        .header(org.springframework.http.HttpHeaders.CACHE_CONTROL, "private, no-store")
+        .body(bytes);
+  }
 
   @GetMapping("/presencial/importe")
   @PreAuthorize("hasAnyRole('DIRECCION','ADMINISTRADOR','SECRETARIA')")

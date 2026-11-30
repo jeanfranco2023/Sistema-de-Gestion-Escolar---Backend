@@ -105,6 +105,17 @@ public class TesoreriaController {
         .body(pdf.generarConstanciaExtraordinaria(datos));
   }
 
+  @GetMapping(value = "/obligaciones/{id}/comprobante", produces = MediaType.APPLICATION_PDF_VALUE)
+  @PreAuthorize("hasAnyRole('DIRECCION','ADMINISTRADOR','SECRETARIA','APODERADO')")
+  @Operation(summary = "Descargar comprobante de pago en PDF de una obligación pagada")
+  public ResponseEntity<byte[]> descargarComprobanteObligacion(@PathVariable @Positive Long id) {
+    var datos = extraordinarios.comprobantePdfPorObligacion(id);
+    return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF)
+        .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=comprobante-" + datos.numeroComprobante() + ".pdf")
+        .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+        .body(pdf.generarComprobantePago(datos));
+  }
+
   @GetMapping("/conceptos")
   @PreAuthorize("hasAnyRole('DIRECCION','ADMINISTRADOR','SECRETARIA')")
   public List<ConceptoCobroResponseDto> listarConceptos() {

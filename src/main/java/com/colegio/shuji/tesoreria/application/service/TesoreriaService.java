@@ -408,6 +408,78 @@ public class TesoreriaService
         obligacion.getMontoBase(), obligacion.getMontoMora(), obligacion.getMontoDescuento());
   }
 
+  public ComprobanteMatriculaPdfDto comprobantePdfPorObligacion(Long obligacionId) {
+    var obligacion = requerido(obligaciones.buscarPorId(obligacionId));
+    autorizarPago(obligacion);
+    var pago = requerido(pagos.buscarPorObligacionPagoId(obligacionId).stream()
+        .filter(p -> p.getEstadoPago() == EstadoPago.APROBADO)
+        .max(java.util.Comparator.comparing(PagoTransaccion::getId)));
+    var comprobante = comprobantes.emitirAutomaticoParaPago(pago.getId(), TipoComprobante.BOLETA, "B001");
+    exigir(comprobante.estadoComprobante() == com.colegio.shuji.tesoreria.domain.enums.EstadoComprobante.EMITIDO,
+        "El comprobante fue anulado");
+    return armarComprobantePdfDto(obligacion, pago, comprobante);
+  }
+
+  public ComprobanteMatriculaPdfDto comprobantePdfPorId(Long comprobanteId) {
+    var comprobante = comprobantes.consultar(comprobanteId);
+    exigir(comprobante.estadoComprobante() == com.colegio.shuji.tesoreria.domain.enums.EstadoComprobante.EMITIDO,
+        "El comprobante fue anulado");
+    var pago = requerido(pagos.buscarPorId(comprobante.pagoTransaccionId()));
+    var obligacion = requerido(obligaciones.buscarPorId(pago.getObligacionPagoId()));
+    autorizarPago(obligacion);
+    return armarComprobantePdfDto(obligacion, pago, comprobante);
+  }
+
+  private ComprobanteMatriculaPdfDto armarComprobantePdfDto(
+      ObligacionPago obligacion,
+      PagoTransaccion pago,
+      com.colegio.shuji.tesoreria.application.dto.out.ComprobanteResponseDto comprobante) {
+    var matricula = requerido(matriculas.buscarPorId(obligacion.getMatriculaId()));
+    var estudiante = requerido(estudiantes.buscarPorId(matricula.getEstudianteId()));
+    var apoderadoOpt = estudianteApoderados.buscarPorEstudianteId(estudiante.getId()).stream()
+        .filter(v -> Boolean.TRUE.equals(v.getEsResponsableEconomico()))
+        .findFirst()
+        .flatMap(v -> apoderados.buscarPorId(v.getApoderadoId()));
+
+    String nivelGradoSeccion = null;
+    if (matricula.getSeccionId() != null && secciones != null) {
+      var sec = secciones.buscarPorId(matricula.getSeccionId()).orElse(null);
+      if (sec != null) {
+        String niv = (niveles != null && sec.getNivelId() != null)
+            ? niveles.buscarPorId(sec.getNivelId()).map(Nivel::getNombre).orElse("")
+            : "";
+        String gra = (grados != null && sec.getGradoId() != null)
+            ? grados.buscarPorId(sec.getGradoId()).map(Grado::getNombre).orElse("")
+            : "";
+        nivelGradoSeccion = (niv + " " + gra + " - " + (sec.getLetra() == null ? "" : sec.getLetra())).trim();
+      }
+    }
+
+    String folio = comprobante.serie() + "-"
+        + String.format(java.util.Locale.ROOT, "%08d", comprobante.correlativo());
+    var ap = apoderadoOpt.orElse(null);
+    return new ComprobanteMatriculaPdfDto(
+        folio,
+        comprobante.tipoComprobante().name(),
+        comprobante.fechaEmision(),
+        pago.getMetodoPago().name(),
+        pago.getPasarelaTransaccionId(),
+        ap != null ? ap.nombreCompleto().trim() : null,
+        ap != null ? ap.getNumeroDocumento() : null,
+        ap != null ? ap.getEmail() : null,
+        ap != null ? ap.getCelular() : null,
+        ap != null ? ap.getDireccion() : null,
+        estudiante.nombreCompleto(),
+        estudiante.getNumeroDocumento(),
+        nivelGradoSeccion,
+        "MAT-" + String.format(java.util.Locale.ROOT, "%06d", matricula.getId()),
+        comprobante.montoTotal(),
+        obligacion.getDescripcion(),
+        obligacion.getMontoBase(),
+        obligacion.getMontoMora(),
+        obligacion.getMontoDescuento());
+  }
+
   public List<ObligacionResponseDto> generarCronograma(GenerarObligacionesAnualesRequestDto r) {
     var m = requerido(matriculas.bloquearPorId(r.matriculaId()));
     var anio = requerido(anios.buscarPorId(m.getAnioLectivoId()));

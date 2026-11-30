@@ -38,6 +38,10 @@ public class ComprobanteMatriculaPdfAdapter {
     return generarPdf(dto, null, null, "PAGO EXTRAORDINARIO ESCOLAR");
   }
 
+  public byte[] generarComprobantePago(ComprobanteMatriculaPdfDto dto) {
+    return generarPdf(dto, null, null, "COMPROBANTE DE PAGO ESCOLAR");
+  }
+
   private byte[] generarPdf(ComprobanteMatriculaPdfDto dto, String usuario, String claveTemporal, String titulo) {
     try (PDDocument doc = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
       PDPage page = new PDPage(PDRectangle.A4);
