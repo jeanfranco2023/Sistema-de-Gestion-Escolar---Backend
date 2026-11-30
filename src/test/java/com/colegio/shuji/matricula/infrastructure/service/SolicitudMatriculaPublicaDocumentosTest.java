@@ -372,6 +372,7 @@ class SolicitudMatriculaPublicaDocumentosTest {
   void asignaSeccionDespuesDelPagoYCompletaLosEstados() throws Exception {
     var solicitud = solicitudConfirmada();
     solicitud.setMatriculaId(42L);
+    solicitud.setFechaNacimientoEstudiante(java.time.LocalDate.of(2020, 3, 17));
     var matricula = new com.colegio.shuji.matricula.infrastructure.entity.MatriculaEntity();
     matricula.setId(42L);
     matricula.setEstudianteId(101L);
@@ -383,9 +384,21 @@ class SolicitudMatriculaPublicaDocumentosTest {
     seccion.setGradoId((short) 1);
     seccion.setVacantesOcupadas((short) 29);
     seccion.setCupoMaximo((short) 30);
+    var nivel = new NivelEntity();
+    nivel.setCodigo(com.colegio.shuji.academico.domain.enums.NivelCodigo.PRIMARIA);
+    var grado = new GradoEntity();
+    grado.setId((short) 1);
+    grado.setNumeroGrado((short) 1);
+    grado.setRelacion0(nivel);
+    seccion.setRelacion1(grado);
+    var anio = new AnioLectivoEntity();
+    anio.setId((short) 2027);
+    anio.setAnio((short) 2027);
+    anio.setAbierto(true);
     when(solicitudes.bloquearPorId(SOLICITUD_ID)).thenReturn(Optional.of(solicitud));
     when(matriculas.bloquearPorId(42L)).thenReturn(Optional.of(matricula));
     when(secciones.bloquearPorId(9)).thenReturn(Optional.of(seccion));
+    when(anios.findById((short) 2027)).thenReturn(Optional.of(anio));
     when(matriculas.saveAndFlush(matricula)).thenReturn(matricula);
     when(solicitudes.saveAndFlush(solicitud)).thenReturn(solicitud);
     when(documentos.findByIdSolicitudIdIn(java.util.List.of(SOLICITUD_ID))).thenReturn(java.util.List.of());
