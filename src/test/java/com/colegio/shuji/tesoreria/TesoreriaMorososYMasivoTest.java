@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -33,8 +34,10 @@ import com.colegio.shuji.shared.application.port.out.ActorActualPort;
 import com.colegio.shuji.tesoreria.application.dto.in.CobroExtraordinarioRequest;
 import com.colegio.shuji.tesoreria.application.dto.out.MorosoResponseDto;
 import com.colegio.shuji.tesoreria.application.dto.out.PaginaMorososResponseDto;
+import com.colegio.shuji.tesoreria.application.dto.out.ResumenSaldosResponseDto;
 import com.colegio.shuji.tesoreria.application.mapper.TesoreriaMapper;
 import com.colegio.shuji.tesoreria.application.port.in.EmitirComprobanteUseCase;
+import com.colegio.shuji.tesoreria.application.port.in.ConsultarSaldosAgregadosUseCase;
 import com.colegio.shuji.tesoreria.application.port.in.GenerarCronogramaPensionesUseCase;
 import com.colegio.shuji.tesoreria.application.port.in.ProcesarPagoPasarelaUseCase;
 import com.colegio.shuji.tesoreria.application.port.in.RevertirPagoUseCase;
@@ -82,11 +85,16 @@ class TesoreriaMorososYMasivoTest {
   class SeguridadMorososTest {
     @Autowired private ApplicationContext context;
     @Autowired private TesoreriaService tesoreriaService;
+    @Autowired private ConsultarSaldosAgregadosUseCase saldos;
     private MockMvc mvc;
 
     @BeforeEach
     void initMvc() {
       reset(tesoreriaService);
+      reset(saldos);
+      when(saldos.consultar(any(), any(), any())).thenReturn(new ResumenSaldosResponseDto(
+          (short) 2026, null, null, 0, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+          BigDecimal.ZERO, BigDecimal.ZERO, List.of()));
       when(tesoreriaService.listarMorosos(any(), any(), any(), any(), any(Integer.class), any(Integer.class)))
           .thenReturn(new PaginaMorososResponseDto(
               List.of(new MorosoResponseDto(
@@ -146,6 +154,24 @@ class TesoreriaMorososYMasivoTest {
           .andExpect(status().isForbidden());
     }
 
+
+    @Test
+    @WithMockUser(roles = "DIRECCION")
+    void direccionConsultaSaldosAgregados() throws Exception {
+      mvc.perform(get("/api/v1/tesoreria/resumen-saldos").param("anioLectivoId", "2026"))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.anioLectivoId").value(2026))
+          .andExpect(jsonPath("$.saldoPendiente").value(0));
+      verify(saldos).consultar((short) 2026, null, null);
+    }
+
+    @Test
+    @WithMockUser(roles = "APODERADO")
+    void apoderadoNoConsultaSaldosInstitucionales() throws Exception {
+      mvc.perform(get("/api/v1/tesoreria/resumen-saldos"))
+          .andExpect(status().isForbidden());
+      verifyNoInteractions(saldos);
+    }
     @Configuration
     @EnableMethodSecurity
     static class SecurityTestConfig {
@@ -153,14 +179,16 @@ class TesoreriaMorososYMasivoTest {
       @Bean ProcesarPagoPasarelaUseCase pagos() { return mock(ProcesarPagoPasarelaUseCase.class); }
       @Bean RevertirPagoUseCase reversiones() { return mock(RevertirPagoUseCase.class); }
       @Bean TesoreriaService extraordinarios() { return mock(TesoreriaService.class); }
+      @Bean ConsultarSaldosAgregadosUseCase saldos() { return mock(ConsultarSaldosAgregadosUseCase.class); }
       @Bean ComprobanteMatriculaPdfAdapter pdf() { return mock(ComprobanteMatriculaPdfAdapter.class); }
       @Bean TesoreriaController tesoreriaController(
           GenerarCronogramaPensionesUseCase cronograma,
           ProcesarPagoPasarelaUseCase pagos,
           RevertirPagoUseCase reversiones,
+          ConsultarSaldosAgregadosUseCase saldos,
           TesoreriaService extraordinarios,
           ComprobanteMatriculaPdfAdapter pdf) {
-        return new TesoreriaController(cronograma, pagos, reversiones, extraordinarios, pdf);
+        return new TesoreriaController(cronograma, pagos, reversiones, saldos, extraordinarios, pdf);
       }
     }
   }

@@ -11,6 +11,8 @@ import com.colegio.shuji.tesoreria.application.dto.out.ObligacionResponseDto;
 import com.colegio.shuji.tesoreria.application.dto.out.PaginaMorososResponseDto;
 import com.colegio.shuji.tesoreria.application.dto.out.PreferenciaMercadoPagoResponseDto;
 import com.colegio.shuji.tesoreria.application.dto.out.TransaccionResponseDto;
+import com.colegio.shuji.tesoreria.application.dto.out.ResumenSaldosResponseDto;
+import com.colegio.shuji.tesoreria.application.port.in.ConsultarSaldosAgregadosUseCase;
 import com.colegio.shuji.tesoreria.application.port.in.GenerarCronogramaPensionesUseCase;
 import com.colegio.shuji.tesoreria.application.port.in.ProcesarPagoPasarelaUseCase;
 import com.colegio.shuji.tesoreria.application.port.in.RevertirPagoUseCase;
@@ -46,6 +48,7 @@ public class TesoreriaController {
   private final GenerarCronogramaPensionesUseCase cronograma;
   private final ProcesarPagoPasarelaUseCase pagos;
   private final RevertirPagoUseCase reversiones;
+  private final ConsultarSaldosAgregadosUseCase saldosAgregados;
 
   private final TesoreriaService extraordinarios;
   private final ComprobanteMatriculaPdfAdapter pdf;
@@ -166,6 +169,16 @@ public class TesoreriaController {
   @Operation(summary = "cronograma.estadoCuenta")
   public EstadoCuentaEstudianteResponseDto consultarEstadoCuenta(@PathVariable @Positive Long id) {
     return cronograma.estadoCuenta(id);
+  }
+
+  @GetMapping("/resumen-saldos")
+  @PreAuthorize("hasAnyRole('DIRECCION','ADMINISTRADOR','SECRETARIA')")
+  @Operation(summary = "Consultar recaudación acumulada y saldos por nivel, sección y concepto")
+  public ResumenSaldosResponseDto consultarResumenSaldos(
+      @RequestParam(required = false) @Positive Short anioLectivoId,
+      @RequestParam(required = false) @Positive Short nivelId,
+      @RequestParam(required = false) @Positive Integer seccionId) {
+    return saldosAgregados.consultar(anioLectivoId, nivelId, seccionId);
   }
 
   @GetMapping("/morosos")

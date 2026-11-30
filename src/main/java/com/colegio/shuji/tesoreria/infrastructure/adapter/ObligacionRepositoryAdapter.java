@@ -104,4 +104,11 @@ public class ObligacionRepositoryAdapter implements ObligacionRepositoryPort {
     if (estados == null || estados.isEmpty()) return List.of();
     return repository.buscarPorEstados(estados).stream().map(mapper::toDomain).toList();
   }
+
+  @Override
+  @Transactional(readOnly = true)
+  public List<com.colegio.shuji.tesoreria.application.port.out.ResumenSaldoPorGrupoEstado> resumirPorNivelSeccionConcepto(
+      Short anioLectivoId, Short nivelId, Integer seccionId) {
+    return repository.resumirSaldosPorNivelSeccionConcepto(anioLectivoId, nivelId, seccionId);
+  }
 }

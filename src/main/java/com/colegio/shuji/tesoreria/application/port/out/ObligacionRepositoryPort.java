@@ -22,7 +22,10 @@ public interface ObligacionRepositoryPort {
 
   List<ObligacionPago> buscarPorMatriculaId(Long valor);
 
+  List<ResumenSaldoPorGrupoEstado> resumirPorNivelSeccionConcepto(Short anioLectivoId, Short nivelId, Integer seccionId);
+
   List<ObligacionPago> buscarPorMatriculaIds(Collection<Long> ids);
+
 
   List<ObligacionPago> buscarPorConceptoId(Short valor);
 

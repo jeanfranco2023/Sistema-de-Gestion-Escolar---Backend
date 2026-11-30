@@ -30,4 +30,32 @@ public interface JpaObligacionRepository extends JpaRepository<ObligacionPagoEnt
 
   @Query("select e from ObligacionPagoEntity e where e.estado in :estados order by e.id")
   List<ObligacionPagoEntity> buscarPorEstados(@Param("estados") Collection<EstadoObligacion> estados);
+
+  @Query("""
+      select new com.colegio.shuji.tesoreria.application.port.out.ResumenSaldoPorGrupoEstado(
+        m.anioLectivoId, seccion.nivelId, nivel.nombre, seccion.gradoId, grado.nombre,
+        m.seccionId, seccion.letra, op.conceptoId, concepto.nombre, op.estado, count(op.id),
+        sum(op.montoBase), sum(op.montoMora), sum(op.montoDescuento), sum(op.totalPagado),
+        sum(op.saldoPendiente))
+      from ObligacionPagoEntity op
+      join op.relacion0 m
+      left join m.relacion1 seccion
+      left join com.colegio.shuji.academico.infrastructure.entity.NivelEntity nivel
+        on nivel.id = seccion.nivelId
+      left join com.colegio.shuji.academico.infrastructure.entity.GradoEntity grado
+        on grado.id = seccion.gradoId and grado.nivelId = seccion.nivelId
+      left join op.relacion1 concepto
+      where (:anioLectivoId is null or m.anioLectivoId = :anioLectivoId)
+        and (:nivelId is null or seccion.nivelId = :nivelId)
+        and (:seccionId is null or m.seccionId = :seccionId)
+      group by m.anioLectivoId, seccion.nivelId, nivel.nombre, seccion.gradoId,
+        grado.nombre, m.seccionId, seccion.letra, op.conceptoId, concepto.nombre, op.estado
+      order by m.anioLectivoId, seccion.nivelId, seccion.gradoId, m.seccionId,
+        op.conceptoId, op.estado
+      """)
+  List<com.colegio.shuji.tesoreria.application.port.out.ResumenSaldoPorGrupoEstado>
+      resumirSaldosPorNivelSeccionConcepto(
+          @Param("anioLectivoId") Short anioLectivoId,
+          @Param("nivelId") Short nivelId,
+          @Param("seccionId") Integer seccionId);
 }
