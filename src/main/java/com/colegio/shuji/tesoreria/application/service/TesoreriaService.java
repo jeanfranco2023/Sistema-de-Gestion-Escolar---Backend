@@ -25,7 +25,9 @@ import com.colegio.shuji.tesoreria.application.dto.in.RegistrarPagoCajaRequestDt
 import com.colegio.shuji.tesoreria.application.dto.in.RevertirPagoRequestDto;
 import com.colegio.shuji.tesoreria.application.dto.out.EstadoCuentaEstudianteResponseDto;
 import com.colegio.shuji.tesoreria.application.dto.out.ConceptoCobroResponseDto;
+import com.colegio.shuji.tesoreria.application.dto.out.MorosoResponseDto;
 import com.colegio.shuji.tesoreria.application.dto.out.ObligacionResponseDto;
+import com.colegio.shuji.tesoreria.application.dto.out.PaginaMorososResponseDto;
 import com.colegio.shuji.tesoreria.application.dto.out.PreferenciaMercadoPagoResponseDto;
 import com.colegio.shuji.tesoreria.application.dto.out.TransaccionResponseDto;
 import com.colegio.shuji.tesoreria.application.mapper.TesoreriaMapper;
@@ -529,6 +531,129 @@ public class TesoreriaService
         EstadoObligacion.PAGADO_PARCIAL,
         EstadoObligacion.VENCIDO));
     return sincronizarMoraYDescuento(activas, LocalDate.now(ZoneId.of("America/Lima")), true);
+  }
+
+  @Transactional(readOnly = true)
+  public PaginaMorososResponseDto listarMorosos(
+      Short anioLectivoId, Short nivelId, Short gradoId, Integer seccionId, int page, int size) {
+    LocalDate hoy = LocalDate.now(ZoneId.of("America/Lima"));
+    var activas = obligaciones.buscarPorEstados(List.of(
+        EstadoObligacion.PENDIENTE,
+        EstadoObligacion.PAGADO_PARCIAL,
+        EstadoObligacion.VENCIDO));
+    var politica = politicaMoraDescuento();
+    var vencidas = new ArrayList<ObligacionPago>();
+    for (var o : activas) {
+      if (o.getFechaVencimiento() == null || !o.getFechaVencimiento().isBefore(hoy)) continue;
+      politica.recalcular(o, hoy);
+      if (o.saldo().signum() > 0) {
+        vencidas.add(o);
+      }
+    }
+    if (vencidas.isEmpty()) {
+      return new PaginaMorososResponseDto(List.of(), Math.max(0, page), Math.max(1, Math.min(size, 100)), 0, 0, BigDecimal.ZERO);
+    }
+
+    var matriculaIds = vencidas.stream().map(ObligacionPago::getMatriculaId).distinct().toList();
+    var matriculasMap = matriculas.buscarPorIds(matriculaIds).stream()
+        .collect(java.util.stream.Collectors.toMap(
+            com.colegio.shuji.matricula.domain.model.Matricula::getId,
+            java.util.function.Function.identity()));
+    var estudianteIds = matriculasMap.values().stream()
+        .map(com.colegio.shuji.matricula.domain.model.Matricula::getEstudianteId)
+        .distinct().toList();
+    var estudiantesMap = estudiantes.buscarPorIds(estudianteIds).stream()
+        .collect(java.util.stream.Collectors.toMap(
+            com.colegio.shuji.matricula.domain.model.Estudiante::getId,
+            java.util.function.Function.identity()));
+    var aniosMap = anios.listar().stream()
+        .collect(java.util.stream.Collectors.toMap(
+            com.colegio.shuji.academico.domain.model.AnioLectivo::getId,
+            a -> a.getAnio().intValue()));
+    var seccionesMap = secciones == null ? java.util.Map.<Integer, Seccion>of()
+        : secciones.listar().stream().collect(java.util.stream.Collectors.toMap(
+            Seccion::getId, java.util.function.Function.identity()));
+    var gradosMap = grados == null ? java.util.Map.<Short, Grado>of()
+        : grados.listar().stream().collect(java.util.stream.Collectors.toMap(
+            Grado::getId, java.util.function.Function.identity()));
+    var nivelesMap = niveles == null ? java.util.Map.<Short, Nivel>of()
+        : niveles.listar().stream().collect(java.util.stream.Collectors.toMap(
+            Nivel::getId, java.util.function.Function.identity()));
+
+    var porMatricula = new java.util.LinkedHashMap<Long, List<ObligacionPago>>();
+    for (var o : vencidas) {
+      var mat = matriculasMap.get(o.getMatriculaId());
+      if (mat == null) continue;
+      if (anioLectivoId != null && !java.util.Objects.equals(mat.getAnioLectivoId(), anioLectivoId)) continue;
+      if (seccionId != null && !java.util.Objects.equals(mat.getSeccionId(), seccionId)) continue;
+      var sec = mat.getSeccionId() == null ? null : seccionesMap.get(mat.getSeccionId());
+      if (nivelId != null && (sec == null || !java.util.Objects.equals(sec.getNivelId(), nivelId))) continue;
+      if (gradoId != null && (sec == null || !java.util.Objects.equals(sec.getGradoId(), gradoId))) continue;
+      porMatricula.computeIfAbsent(mat.getId(), k -> new ArrayList<>()).add(o);
+    }
+
+    var morosos = new ArrayList<MorosoResponseDto>();
+    BigDecimal deudaTotalGeneral = BigDecimal.ZERO;
+    for (var entry : porMatricula.entrySet()) {
+      var mat = matriculasMap.get(entry.getKey());
+      var est = estudiantesMap.get(mat.getEstudianteId());
+      var sec = mat.getSeccionId() == null ? null : seccionesMap.get(mat.getSeccionId());
+      var gra = sec == null ? null : gradosMap.get(sec.getGradoId());
+      var niv = sec == null ? null : nivelesMap.get(sec.getNivelId());
+      var cuotas = entry.getValue();
+
+      int diasMax = 0;
+      BigDecimal baseVencido = BigDecimal.ZERO;
+      BigDecimal moraSum = BigDecimal.ZERO;
+      BigDecimal saldoSum = BigDecimal.ZERO;
+      LocalDate minVenc = null;
+
+      for (var c : cuotas) {
+        int atraso = (int) java.time.temporal.ChronoUnit.DAYS.between(c.getFechaVencimiento(), hoy);
+        if (atraso > diasMax) diasMax = atraso;
+        if (c.getMontoBase() != null) baseVencido = baseVencido.add(c.getMontoBase());
+        if (c.getMontoMora() != null) moraSum = moraSum.add(c.getMontoMora());
+        saldoSum = saldoSum.add(c.saldo());
+        if (minVenc == null || c.getFechaVencimiento().isBefore(minVenc)) {
+          minVenc = c.getFechaVencimiento();
+        }
+      }
+      deudaTotalGeneral = deudaTotalGeneral.add(saldoSum);
+      morosos.add(new MorosoResponseDto(
+          mat.getEstudianteId(),
+          mat.getId(),
+          est != null ? est.nombreCompleto() : "Estudiante sin datos",
+          est != null ? est.getNumeroDocumento() : null,
+          aniosMap.get(mat.getAnioLectivoId()),
+          sec != null ? sec.getNivelId() : null,
+          niv != null ? niv.getNombre() : null,
+          sec != null ? sec.getGradoId() : null,
+          gra != null ? gra.getNombre() : null,
+          mat.getSeccionId(),
+          sec != null ? sec.getLetra() : null,
+          cuotas.size(),
+          diasMax,
+          baseVencido,
+          moraSum,
+          saldoSum,
+          minVenc));
+    }
+
+    morosos.sort(java.util.Comparator
+        .comparingInt(MorosoResponseDto::diasAtrasoMaximo).reversed()
+        .thenComparing(MorosoResponseDto::saldoVencidoTotal, java.util.Comparator.reverseOrder())
+        .thenComparing(MorosoResponseDto::nombreEstudiante));
+
+    int safePage = Math.max(0, page);
+    int safeSize = Math.max(1, Math.min(size, 100));
+    long total = morosos.size();
+    int totalPages = total == 0 ? 0 : (int) Math.ceil((double) total / safeSize);
+    int fromIndex = safePage * safeSize;
+    List<MorosoResponseDto> slice = fromIndex >= morosos.size()
+        ? List.of()
+        : morosos.subList(fromIndex, Math.min(fromIndex + safeSize, morosos.size()));
+
+    return new PaginaMorososResponseDto(slice, safePage, safeSize, total, totalPages, deudaTotalGeneral);
   }
 
   PoliticaMoraDescuento politicaMoraDescuento() {

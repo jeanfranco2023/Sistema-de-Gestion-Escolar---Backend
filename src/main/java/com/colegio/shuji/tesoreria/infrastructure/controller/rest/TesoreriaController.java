@@ -8,6 +8,7 @@ import com.colegio.shuji.tesoreria.application.dto.in.RevertirPagoRequestDto;
 import com.colegio.shuji.tesoreria.application.dto.out.EstadoCuentaEstudianteResponseDto;
 import com.colegio.shuji.tesoreria.application.dto.out.ConceptoCobroResponseDto;
 import com.colegio.shuji.tesoreria.application.dto.out.ObligacionResponseDto;
+import com.colegio.shuji.tesoreria.application.dto.out.PaginaMorososResponseDto;
 import com.colegio.shuji.tesoreria.application.dto.out.PreferenciaMercadoPagoResponseDto;
 import com.colegio.shuji.tesoreria.application.dto.out.TransaccionResponseDto;
 import com.colegio.shuji.tesoreria.application.port.in.GenerarCronogramaPensionesUseCase;
@@ -154,6 +155,19 @@ public class TesoreriaController {
   @Operation(summary = "cronograma.estadoCuenta")
   public EstadoCuentaEstudianteResponseDto consultarEstadoCuenta(@PathVariable @Positive Long id) {
     return cronograma.estadoCuenta(id);
+  }
+
+  @GetMapping("/morosos")
+  @PreAuthorize("hasAnyRole('DIRECCION','ADMINISTRADOR','SECRETARIA')")
+  @Operation(summary = "Listar alumnos morosos con obligaciones vencidas (paginado)")
+  public PaginaMorososResponseDto listarMorosos(
+      @RequestParam(required = false) Short anioLectivoId,
+      @RequestParam(required = false) Short nivelId,
+      @RequestParam(required = false) Short gradoId,
+      @RequestParam(required = false) Integer seccionId,
+      @RequestParam(defaultValue = "0") @jakarta.validation.constraints.Min(0) int page,
+      @RequestParam(defaultValue = "20") @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(100) int size) {
+    return extraordinarios.listarMorosos(anioLectivoId, nivelId, gradoId, seccionId, page, size);
   }
 
   @PostMapping("/pagos/caja")
