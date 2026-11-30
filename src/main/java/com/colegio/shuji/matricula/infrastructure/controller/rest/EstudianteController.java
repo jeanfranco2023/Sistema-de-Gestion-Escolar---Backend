@@ -6,6 +6,8 @@ import com.colegio.shuji.matricula.application.dto.in.VincularApoderadoRequestDt
 import com.colegio.shuji.matricula.application.dto.out.ApoderadoFichaResponseDto;
 import com.colegio.shuji.matricula.application.dto.out.EstudianteApoderadoResponseDto;
 import com.colegio.shuji.matricula.application.dto.out.EstudianteResponseDto;
+import com.colegio.shuji.matricula.application.dto.out.FichaIntegralResponseDto;
+import com.colegio.shuji.matricula.application.port.in.ConsultarFichaIntegralUseCase;
 import com.colegio.shuji.matricula.application.port.in.RegistrarFichaFamiliarUseCase;
 import com.colegio.shuji.matricula.application.port.out.ReniecServicePort.Identidad;
 import com.colegio.shuji.usuario.application.dto.in.CorregirDniRequestDto;
@@ -34,6 +36,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Tag(name = "Matricula")
 public class EstudianteController {
   private final RegistrarFichaFamiliarUseCase familias;
+  private final ConsultarFichaIntegralUseCase fichaIntegral;
 
   @PostMapping("")
   @PreAuthorize("hasAnyRole('SECRETARIA','DIRECCION','ADMINISTRADOR')")
@@ -63,6 +66,13 @@ public class EstudianteController {
   @Operation(summary = "familias.consultarEstudiante")
   public EstudianteResponseDto consultarEstudiante(@PathVariable @Positive Long id) {
     return familias.consultarEstudiante(id);
+  }
+
+  @GetMapping("/{id}/ficha-integral")
+  @PreAuthorize("hasAnyRole('DIRECCION','ADMINISTRADOR','SECRETARIA')")
+  @Operation(summary = "Consultar ficha integral del estudiante")
+  public FichaIntegralResponseDto consultarFichaIntegral(@PathVariable @Positive Long id) {
+    return fichaIntegral.consultar(id);
   }
 
   @PatchMapping("/{id}/dni")

@@ -13,6 +13,7 @@ import com.colegio.shuji.matricula.application.dto.in.RegistrarEstudianteRequest
 import com.colegio.shuji.matricula.application.dto.out.ApoderadoFichaResponseDto;
 import com.colegio.shuji.matricula.application.dto.out.ApoderadoResponseDto;
 import com.colegio.shuji.matricula.application.dto.out.EstudianteResponseDto;
+import com.colegio.shuji.matricula.application.port.in.ConsultarFichaIntegralUseCase;
 import com.colegio.shuji.matricula.application.port.in.RegistrarFichaFamiliarUseCase;
 import com.colegio.shuji.matricula.application.port.out.ReniecServicePort.Identidad;
 import com.colegio.shuji.matricula.domain.enums.Genero;
@@ -35,6 +36,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 class EstudianteControllerTest {
   @org.mockito.Mock private RegistrarFichaFamiliarUseCase familias;
+  @org.mockito.Mock private ConsultarFichaIntegralUseCase fichaIntegral;
   private MockMvc mvc;
   private ObjectMapper objectMapper;
 
@@ -42,7 +44,7 @@ class EstudianteControllerTest {
   void configurar() {
     org.mockito.MockitoAnnotations.openMocks(this);
     objectMapper = new ObjectMapper().findAndRegisterModules();
-    mvc = MockMvcBuilders.standaloneSetup(new EstudianteController(familias))
+    mvc = MockMvcBuilders.standaloneSetup(new EstudianteController(familias, fichaIntegral))
         .setControllerAdvice(new MatriculaExceptionHandler(), new GlobalExceptionHandler())
         .build();
   }
