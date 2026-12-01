@@ -1,12 +1,17 @@
 package com.colegio.shuji.asistencia.infrastructure.adapter;
 
 import com.colegio.shuji.asistencia.application.port.out.MarcaPorteriaRepositoryPort;
+import com.colegio.shuji.asistencia.domain.enums.EstadoMarca;
 import com.colegio.shuji.asistencia.domain.model.MarcaPorteria;
 import com.colegio.shuji.asistencia.infrastructure.repository.JpaMarcaPorteriaRepository;
 import jakarta.persistence.EntityManager;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,6 +23,8 @@ public class MarcaPorteriaRepositoryAdapter implements MarcaPorteriaRepositoryPo
   private final MarcaPorteriaPersistenceMapper mapper;
   private final EntityManager entityManager;
   private final com.colegio.shuji.config.persistence.SupabaseAuditInterceptor auditoria;
+  @Autowired(required = false)
+  private JdbcTemplate jdbcTemplate;
 
   public MarcaPorteria guardar(MarcaPorteria valor) {
     auditoria.syncCurrentUserFromSecurityContext();
@@ -39,6 +46,34 @@ public class MarcaPorteriaRepositoryAdapter implements MarcaPorteriaRepositoryPo
   public List<MarcaPorteria> guardarTodos(List<MarcaPorteria> valores) {
     if (valores == null || valores.isEmpty()) return List.of();
     auditoria.syncCurrentUserFromSecurityContext();
+    if (jdbcTemplate != null && valores.stream().allMatch(v -> v.getId() == null)) {
+      jdbcTemplate.batchUpdate(
+          """
+          INSERT INTO public.marcas_biometrico_porteria
+            (lote_id, dni_leido, fecha_hora, dispositivo_codigo, estudiante_id, estado_procesamiento, fecha_creacion)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+          """,
+          valores,
+          500,
+          (ps, v) -> {
+            ps.setObject(1, v.getLoteId());
+            ps.setString(2, v.getDniLeido());
+            ps.setObject(3, v.getFechaHora());
+            ps.setString(4, v.getDispositivoCodigo());
+            ps.setObject(5, v.getEstudianteId());
+            ps.setString(
+                6,
+                v.getEstadoProcesamiento() != null
+                    ? v.getEstadoProcesamiento().name()
+                    : EstadoMarca.PENDIENTE.name());
+            ps.setObject(
+                7,
+                v.getFechaCreacion() != null
+                    ? v.getFechaCreacion()
+                    : OffsetDateTime.now(ZoneOffset.UTC));
+          });
+      return valores;
+    }
     var entities = valores.stream().map(mapper::toEntity).toList();
     var guardadas = repository.saveAll(entities);
     return guardadas.stream().map(mapper::toDomain).toList();

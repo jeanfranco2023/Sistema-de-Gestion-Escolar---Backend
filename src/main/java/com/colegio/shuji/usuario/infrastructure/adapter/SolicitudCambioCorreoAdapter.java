@@ -131,14 +131,22 @@ public class SolicitudCambioCorreoAdapter implements SolicitudCambioCorreoPort {
       }
     }
 
-    SimpleMailMessage fallback = new SimpleMailMessage();
-    if (!fromAddress.isBlank()) {
-      fallback.setFrom(fromAddress);
+    try {
+      SimpleMailMessage fallback = new SimpleMailMessage();
+      if (!fromAddress.isBlank()) {
+        fallback.setFrom(fromAddress);
+      }
+      fallback.setTo(destinatarioEmail.trim());
+      fallback.setSubject(asunto);
+      fallback.setText(textoPlano);
+      mailSender.send(fallback);
+    } catch (Exception ex) {
+      log.warn(
+          "No se pudo enviar notificación fallback de solicitud de cambio {} a {}: {}",
+          codigoTicket,
+          destinatarioEmail,
+          ex.getMessage());
     }
-    fallback.setTo(destinatarioEmail.trim());
-    fallback.setSubject(asunto);
-    fallback.setText(textoPlano);
-    mailSender.send(fallback);
   }
 
   private String escapeHtml(String input) {

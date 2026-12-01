@@ -81,7 +81,7 @@ public class CurriculoController {
   }
 
   @GetMapping("/bloques")
-  @PreAuthorize("hasAnyRole('DIRECCION','ADMINISTRADOR','DOCENTE')")
+  @PreAuthorize("hasAnyRole('DIRECCION','ADMINISTRADOR','DOCENTE','SECRETARIA')")
   @Operation(summary = "curriculo.listarBloques")
   public List<BloqueHorarioResponseDto> listarBloques() {
     return curriculo.listarBloques();

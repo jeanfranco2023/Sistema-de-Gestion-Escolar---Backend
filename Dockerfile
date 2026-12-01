@@ -10,7 +10,7 @@ RUN apt-get update \
   && apt-get install -y --no-install-recommends curl \
   && rm -rf /var/lib/apt/lists/*
 COPY --from=build /workspace/target/shuji-backend-1.0.0-SNAPSHOT.jar /app/app.jar
-ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=70.0 -XX:InitialRAMPercentage=15.0 -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError"
+ENV JAVA_TOOL_OPTIONS="-Xms128m -Xmx208m -XX:MaxMetaspaceSize=136m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=32m -Xss256k -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError"
 ENV LOCAL_STORAGE_ROOT=/var/lib/shuji/private
 EXPOSE 10000
 VOLUME ["/var/lib/shuji/private"]

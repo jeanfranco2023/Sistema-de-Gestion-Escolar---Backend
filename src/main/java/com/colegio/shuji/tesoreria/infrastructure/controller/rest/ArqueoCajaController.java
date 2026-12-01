@@ -37,8 +37,9 @@ public class ArqueoCajaController {
             SELECT COALESCE(metodo_pago, 'OTRO') AS "metodoPago",
                    COUNT(1)::int AS cantidad,
                    COALESCE(SUM(monto_pagado), 0)::numeric(12,2) AS total
-            FROM public.pagos
+            FROM public.pagos_transacciones
             WHERE (fecha_pago AT TIME ZONE 'America/Lima')::date = ?
+              AND estado_pago = 'APROBADO'
             GROUP BY COALESCE(metodo_pago, 'OTRO')
             ORDER BY total DESC
             """,

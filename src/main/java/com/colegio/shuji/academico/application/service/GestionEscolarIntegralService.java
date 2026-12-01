@@ -414,9 +414,9 @@ public class GestionEscolarIntegralService {
     List<String> correos =
         jdbc.query(
             """
-            SELECT DISTINCT COALESCE(NULLIF(TRIM(u.email), ''), ap.email) AS correo
+            SELECT DISTINCT COALESCE(NULLIF(TRIM(u.correo_electronico), ''), ap.correo_electronico) AS correo
             FROM public.matriculas m
-            JOIN public.estudiante_apoderado ea ON ea.estudiante_id = m.estudiante_id
+            JOIN public.estudiante_apoderados ea ON ea.estudiante_id = m.estudiante_id
             JOIN public.apoderados ap ON ap.id = ea.apoderado_id
             LEFT JOIN public.usuarios u ON u.id = ap.usuario_id
             WHERE m.id = ?

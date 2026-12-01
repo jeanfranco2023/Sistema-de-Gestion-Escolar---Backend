@@ -97,15 +97,20 @@ public class RecuperacionPasswordCorreoAdapter implements RecuperacionPasswordCo
       }
     }
 
-    SimpleMailMessage fallback = new SimpleMailMessage();
-    if (!fromAddress.isBlank()) {
-      fallback.setFrom(fromAddress);
+    try {
+      SimpleMailMessage fallback = new SimpleMailMessage();
+      if (!fromAddress.isBlank()) {
+        fallback.setFrom(fromAddress);
+      }
+      fallback.setTo(emailDestino.trim());
+      fallback.setSubject(asunto);
+      fallback.setText(textoPlano);
+      mailSender.send(fallback);
+      return true;
+    } catch (Exception ex) {
+      log.warn("Error enviando correo fallback de recuperación a {}: {}", emailDestino, ex.getMessage());
+      return false;
     }
-    fallback.setTo(emailDestino.trim());
-    fallback.setSubject(asunto);
-    fallback.setText(textoPlano);
-    mailSender.send(fallback);
-    return true;
   }
 
   private String escapeHtml(String input) {

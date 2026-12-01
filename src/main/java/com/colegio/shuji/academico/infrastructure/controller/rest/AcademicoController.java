@@ -128,14 +128,14 @@ public class AcademicoController {
   }
 
   @GetMapping("/niveles")
-  @PreAuthorize("hasAnyRole('DIRECCION','ADMINISTRADOR','SECRETARIA')")
+  @PreAuthorize("hasAnyRole('DIRECCION','ADMINISTRADOR','SECRETARIA','DOCENTE')")
   @Operation(summary = "estructura.listarNiveles")
   public List<NivelResponseDto> listarNiveles() {
     return estructura.listarNiveles();
   }
 
   @GetMapping("/grados")
-  @PreAuthorize("hasAnyRole('DIRECCION','ADMINISTRADOR','SECRETARIA')")
+  @PreAuthorize("hasAnyRole('DIRECCION','ADMINISTRADOR','SECRETARIA','DOCENTE')")
   @Operation(summary = "estructura.listarGrados")
   public List<GradoResponseDto> listarGrados(@RequestParam(required = false) Short nivelId) {
     return estructura.listarGrados(nivelId);
@@ -156,7 +156,7 @@ public class AcademicoController {
   }
 
   @GetMapping("/secciones")
-  @PreAuthorize("hasAnyRole('DIRECCION','ADMINISTRADOR','SECRETARIA')")
+  @PreAuthorize("hasAnyRole('DIRECCION','ADMINISTRADOR','SECRETARIA','DOCENTE')")
   @Operation(summary = "estructura.listarSecciones")
   public List<SeccionResponseDto> listarSecciones(
       @RequestParam Short anioId, @RequestParam(required = false) Short nivelId) {

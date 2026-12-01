@@ -117,13 +117,13 @@ public class CambioSeccionService {
                TRIM(COALESCE(e.apellido_paterno_estudiante,'') || ' ' || COALESCE(e.apellido_materno_estudiante,'') || ', ' || COALESCE(e.nombres_estudiante,'')) AS estudiante_nombre,
                e.numero_documento AS estudiante_dni,
                h.seccion_origen_id,
-               TRIM(COALESCE(go.nombre,'') || ' ' || COALESCE(so.letra,'')) AS seccion_origen_label,
+               TRIM(COALESCE(go.nombre_grado,'') || ' ' || COALESCE(so.letra,'')) AS seccion_origen_label,
                h.seccion_destino_id,
-               TRIM(COALESCE(gd.nombre,'') || ' ' || COALESCE(sd.letra,'')) AS seccion_destino_label,
+               TRIM(COALESCE(gd.nombre_grado,'') || ' ' || COALESCE(sd.letra,'')) AS seccion_destino_label,
                h.motivo,
                h.observacion,
                h.usuario_id,
-               COALESCE(u.nombre_completo, u.username, 'Sistema') AS usuario_nombre,
+               COALESCE(u.nombre_completo, u.nombre_usuario, 'Sistema') AS usuario_nombre,
                h.fecha_cambio
         FROM public.historial_cambios_seccion h
         LEFT JOIN public.estudiantes e ON e.id = h.estudiante_id

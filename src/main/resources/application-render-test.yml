@@ -1,5 +1,13 @@
 server:
   forward-headers-strategy: framework
+  tomcat:
+    threads:
+      max: 25
+
+spring:
+  datasource:
+    hikari:
+      maximum-pool-size: 4
 
 springdoc:
   api-docs:

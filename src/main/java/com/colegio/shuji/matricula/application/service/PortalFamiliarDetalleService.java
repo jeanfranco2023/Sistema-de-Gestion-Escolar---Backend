@@ -380,9 +380,9 @@ public class PortalFamiliarDetalleService {
         jdbcTemplate.queryForMap(
             """
             SELECT TRIM(COALESCE(e.nombres_estudiante,'') || ' ' || COALESCE(e.apellido_paterno_estudiante,'') || ' ' || COALESCE(e.apellido_materno_estudiante,'')) AS estudiante,
-                   (SELECT COUNT(1) FROM public.asistencia_aula aa WHERE aa.matricula_id = m.id AND aa.estado = 'PRESENTE') AS presentes,
-                   (SELECT COUNT(1) FROM public.asistencia_aula aa WHERE aa.matricula_id = m.id AND aa.estado = 'TARDANZA') AS tardanzas,
-                   (SELECT COUNT(1) FROM public.asistencia_aula aa WHERE aa.matricula_id = m.id AND aa.estado IN ('FALTA_JUSTIFICADA','FALTA_INJUSTIFICADA')) AS faltas,
+                   (SELECT COUNT(1) FROM public.asistencias_aula aa WHERE aa.matricula_id = m.id AND aa.estado = 'PRESENTE') AS presentes,
+                   (SELECT COUNT(1) FROM public.asistencias_aula aa WHERE aa.matricula_id = m.id AND aa.estado = 'TARDANZA') AS tardanzas,
+                   (SELECT COUNT(1) FROM public.asistencias_aula aa WHERE aa.matricula_id = m.id AND aa.estado IN ('FALTA_JUSTIFICADA','FALTA_INJUSTIFICADA')) AS faltas,
                    (SELECT COUNT(1) FROM public.salidas_estudiantes se WHERE se.matricula_id = m.id) AS salidas,
                    (SELECT COUNT(1) FROM public.incidencias_conductuales ic WHERE ic.matricula_id = m.id) AS incidencias,
                    (SELECT COUNT(1) FROM public.obligaciones_pago op WHERE op.matricula_id = m.id AND op.saldo_pendiente > 0) AS cuotas_pendientes
@@ -395,8 +395,8 @@ public class PortalFamiliarDetalleService {
     List<String> correos =
         jdbcTemplate.query(
             """
-            SELECT DISTINCT COALESCE(NULLIF(TRIM(u.email), ''), ap.email) AS correo
-            FROM public.estudiante_apoderado ea
+            SELECT DISTINCT COALESCE(NULLIF(TRIM(u.correo_electronico), ''), ap.correo_electronico) AS correo
+            FROM public.estudiante_apoderados ea
             JOIN public.apoderados ap ON ap.id = ea.apoderado_id
             LEFT JOIN public.usuarios u ON u.id = ap.usuario_id
             WHERE ea.estudiante_id = ?

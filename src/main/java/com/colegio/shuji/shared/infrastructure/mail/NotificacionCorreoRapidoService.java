@@ -33,8 +33,11 @@ public class NotificacionCorreoRapidoService {
 
   private final JavaMailSender mailSender;
 
-  @Value("${app.mail.from:no-reply@shujikitamura.edu.pe}")
+  @Value("${app.mail.from:}")
   private String fromEmail;
+
+  @Value("${spring.mail.username:}")
+  private String smtpUsername;
 
   @Value("${app.mail.habilitado:true}")
   private boolean mailHabilitado;
@@ -72,18 +75,29 @@ public class NotificacionCorreoRapidoService {
         && !limpio.endsWith(".invalid");
   }
 
+  private String resolverRemitente() {
+    if (fromEmail != null && !fromEmail.isBlank()) {
+      return fromEmail.trim();
+    }
+    if (smtpUsername != null && !smtpUsername.isBlank()) {
+      return smtpUsername.trim();
+    }
+    return "no-reply@shujikitamura.edu.pe";
+  }
+
   private void enviarSincrono(String destinatario, String asunto, String html) {
     try {
       MimeMessage message = mailSender.createMimeMessage();
       MimeMessageHelper helper =
           new MimeMessageHelper(message, false, StandardCharsets.UTF_8.name());
-      helper.setFrom(fromEmail);
+      helper.setFrom(resolverRemitente());
       helper.setTo(destinatario.trim());
       helper.setSubject(asunto);
       helper.setText(html, true);
       mailSender.send(message);
+      log.info("Correo rápido enviado a {} (asunto: {})", destinatario, asunto);
     } catch (Exception ex) {
-      log.debug("No se pudo despachar correo rápido a {}: {}", destinatario, ex.getMessage());
+      log.warn("No se pudo despachar correo rápido a {}: {}", destinatario, ex.getMessage());
     }
   }
 }

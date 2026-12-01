@@ -155,8 +155,8 @@ public class SalidaEstudianteService {
       List<String> correosApoderados =
           jdbcTemplate.query(
               """
-              SELECT DISTINCT COALESCE(NULLIF(TRIM(u.email), ''), ap.email) AS correo
-              FROM public.estudiante_apoderado ea
+              SELECT DISTINCT COALESCE(NULLIF(TRIM(u.correo_electronico), ''), ap.correo_electronico) AS correo
+              FROM public.estudiante_apoderados ea
               JOIN public.apoderados ap ON ap.id = ea.apoderado_id
               LEFT JOIN public.usuarios u ON u.id = ap.usuario_id
               WHERE ea.estudiante_id = ?

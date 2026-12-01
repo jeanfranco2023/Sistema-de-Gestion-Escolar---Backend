@@ -14,6 +14,8 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,6 +27,8 @@ public class AsistenciaAulaRepositoryAdapter implements AsistenciaAulaRepository
   private final AsistenciaAulaPersistenceMapper mapper;
   private final EntityManager entityManager;
   private final com.colegio.shuji.config.persistence.SupabaseAuditInterceptor auditoria;
+  @Autowired(required = false)
+  private JdbcTemplate jdbcTemplate;
 
   public AsistenciaAula guardar(AsistenciaAula valor) {
     auditoria.syncCurrentUserFromSecurityContext();
@@ -46,6 +50,50 @@ public class AsistenciaAulaRepositoryAdapter implements AsistenciaAulaRepository
   public List<AsistenciaAula> guardarTodos(Collection<AsistenciaAula> valores) {
     if (valores == null || valores.isEmpty()) return List.of();
     auditoria.syncCurrentUserFromSecurityContext();
+    if (jdbcTemplate != null) {
+      var nuevos = valores.stream().filter(v -> v.getId() == null).toList();
+      var existentes = valores.stream().filter(v -> v.getId() != null).toList();
+      if (!nuevos.isEmpty()) {
+        jdbcTemplate.batchUpdate(
+            """
+            INSERT INTO public.asistencias_aula
+              (matricula_id, fecha_sesion, hora_registro, estado, auxiliar_usuario_id, justificada, motivo_justificacion, documento_sustento_key)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            nuevos,
+            500,
+            (ps, v) -> {
+              ps.setLong(1, v.getMatriculaId());
+              ps.setObject(2, v.getFechaSesion());
+              ps.setObject(3, v.getHoraRegistro());
+              ps.setString(4, v.getEstado().name());
+              ps.setObject(5, v.getAuxiliarUsuarioId());
+              ps.setBoolean(6, Boolean.TRUE.equals(v.getJustificada()));
+              ps.setString(7, v.getMotivoJustificacion());
+              ps.setString(8, v.getDocumentoSustentoKey());
+            });
+      }
+      if (!existentes.isEmpty()) {
+        jdbcTemplate.batchUpdate(
+            """
+            UPDATE public.asistencias_aula
+            SET hora_registro = ?, estado = ?, auxiliar_usuario_id = ?, justificada = ?, motivo_justificacion = ?, documento_sustento_key = ?
+            WHERE id = ?
+            """,
+            existentes,
+            500,
+            (ps, v) -> {
+              ps.setObject(1, v.getHoraRegistro());
+              ps.setString(2, v.getEstado().name());
+              ps.setObject(3, v.getAuxiliarUsuarioId());
+              ps.setBoolean(4, Boolean.TRUE.equals(v.getJustificada()));
+              ps.setString(5, v.getMotivoJustificacion());
+              ps.setString(6, v.getDocumentoSustentoKey());
+              ps.setLong(7, v.getId());
+            });
+      }
+      return List.copyOf(valores);
+    }
     var idsExistentes = valores.stream().map(AsistenciaAula::getId).filter(java.util.Objects::nonNull).distinct().toList();
     var entidadesExistentes = repository.findAllById(idsExistentes).stream()
         .collect(Collectors.toMap(AsistenciaAulaEntity::getId, Function.identity()));
