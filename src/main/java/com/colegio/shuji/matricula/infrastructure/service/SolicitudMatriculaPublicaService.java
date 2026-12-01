@@ -222,6 +222,10 @@ public class SolicitudMatriculaPublicaService {
     if (!hayVacantesEnGrado) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "No hay vacantes disponibles para el grado seleccionado");
     }
+    if (r.numeroDocumentoEstudiante().trim().equals(r.numeroDocumentoApoderado().trim())) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+          "El DNI del apoderado no puede ser igual al DNI del estudiante.");
+    }
     var edades = limitesEdad(seccion);
     var estudianteExistente = estudiantes.buscarPorNumeroDocumento(r.numeroDocumentoEstudiante().trim());
     if (!estudianteExistente.isEmpty()) {

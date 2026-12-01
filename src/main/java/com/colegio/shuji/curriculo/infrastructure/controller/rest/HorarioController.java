@@ -32,7 +32,7 @@ public class HorarioController {
   private final GenerarMallaHorariaUseCase horarios;
   private final com.colegio.shuji.curriculo.application.port.in.ConsultarCatalogoHorariosUseCase catalogo;
   @GetMapping("/catalogo")
-  @PreAuthorize("hasAnyRole('DIRECCION','ADMINISTRADOR','DOCENTE')")
+  @PreAuthorize("hasAnyRole('DIRECCION','ADMINISTRADOR','SECRETARIA','DOCENTE')")
   public java.util.List<com.colegio.shuji.curriculo.application.dto.out.AsignacionHorarioOpcionDto> catalogo() {
     return catalogo.catalogo();
   }

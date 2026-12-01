@@ -53,6 +53,9 @@ public class TesoreriaController {
   private final TesoreriaService extraordinarios;
   private final ComprobanteMatriculaPdfAdapter pdf;
 
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private com.colegio.shuji.tesoreria.infrastructure.adapter.TesoreriaVistaJdbcAdapter vistaAdapter;
+
   @GetMapping("/extraordinarios/conceptos")
   @PreAuthorize("hasAnyRole('DIRECCION','ADMINISTRADOR','SECRETARIA','AUXILIAR')")
   public List<ConceptoCobroResponseDto> conceptosExtraordinarios() {
@@ -156,6 +159,30 @@ public class TesoreriaController {
   public List<ObligacionResponseDto> listarObligacionesMatricula(
       @RequestParam(required = false) Long matriculaId) {
     return cronograma.obligacionesMatricula(matriculaId);
+  }
+
+  @GetMapping("/obligaciones/vista")
+  @PreAuthorize("hasAnyRole('DIRECCION','ADMINISTRADOR','SECRETARIA','AUXILIAR')")
+  @Operation(summary = "Consulta paginada rápida sobre vista SQL de obligaciones de tesorería")
+  public com.colegio.shuji.tesoreria.application.dto.out.PaginaObligacionesVistaDto listarObligacionesVista(
+      @RequestParam(required = false) String q,
+      @RequestParam(required = false) Short anioLectivoId,
+      @RequestParam(required = false) Short nivelId,
+      @RequestParam(required = false) Short gradoId,
+      @RequestParam(required = false) Integer seccionId,
+      @RequestParam(required = false) String estado,
+      @RequestParam(required = false) Long matriculaId,
+      @RequestParam(defaultValue = "0") @jakarta.validation.constraints.Min(0) int page,
+      @RequestParam(defaultValue = "25") @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(100) int size,
+      org.springframework.security.core.Authentication auth) {
+    boolean soloExtraordinarios = auth != null && auth.getAuthorities().stream()
+        .anyMatch(a -> "ROLE_AUXILIAR".equals(a.getAuthority()))
+        && auth.getAuthorities().stream().noneMatch(a ->
+            "ROLE_DIRECCION".equals(a.getAuthority())
+                || "ROLE_ADMINISTRADOR".equals(a.getAuthority())
+                || "ROLE_SECRETARIA".equals(a.getAuthority()));
+    return vistaAdapter.listarPaginado(
+        q, anioLectivoId, nivelId, gradoId, seccionId, estado, matriculaId, soloExtraordinarios, page, size);
   }
 
   @GetMapping("/mis-obligaciones")

@@ -33,13 +33,36 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/matriculas")
 @Validated
-@RequiredArgsConstructor
 @Tag(name = "Matricula")
 public class MatriculaController {
   private final ProcesarMatriculaUseCase matriculas;
   private final LiberarReservasVencidasUseCase reservas;
   private final com.colegio.shuji.matricula.infrastructure.service.MatriculaPresencialService presencialService;
   private final com.colegio.shuji.matricula.infrastructure.service.ConstanciaMatriculaService constanciaService;
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private com.colegio.shuji.matricula.infrastructure.service.CambioSeccionService cambioSeccionService;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  public MatriculaController(
+      ProcesarMatriculaUseCase matriculas,
+      LiberarReservasVencidasUseCase reservas,
+      com.colegio.shuji.matricula.infrastructure.service.MatriculaPresencialService presencialService,
+      com.colegio.shuji.matricula.infrastructure.service.ConstanciaMatriculaService constanciaService,
+      com.colegio.shuji.matricula.infrastructure.service.CambioSeccionService cambioSeccionService) {
+    this.matriculas = matriculas;
+    this.reservas = reservas;
+    this.presencialService = presencialService;
+    this.constanciaService = constanciaService;
+    this.cambioSeccionService = cambioSeccionService;
+  }
+
+  public MatriculaController(
+      ProcesarMatriculaUseCase matriculas,
+      LiberarReservasVencidasUseCase reservas,
+      com.colegio.shuji.matricula.infrastructure.service.MatriculaPresencialService presencialService,
+      com.colegio.shuji.matricula.infrastructure.service.ConstanciaMatriculaService constanciaService) {
+    this(matriculas, reservas, presencialService, constanciaService, null);
+  }
 
   @GetMapping(value = "/{id}/constancia", produces = org.springframework.http.MediaType.APPLICATION_PDF_VALUE)
   @PreAuthorize("hasAnyRole('DIRECCION','ADMINISTRADOR','SECRETARIA','APODERADO')")
@@ -50,6 +73,35 @@ public class MatriculaController {
         .contentType(org.springframework.http.MediaType.APPLICATION_PDF)
         .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
             "attachment; filename=constancia-matricula-" + id + ".pdf")
+        .header(org.springframework.http.HttpHeaders.CACHE_CONTROL, "private, no-store")
+        .body(bytes);
+  }
+
+  @GetMapping(value = "/{id}/constancia-tipo", produces = org.springframework.http.MediaType.APPLICATION_PDF_VALUE)
+  @PreAuthorize("hasAnyRole('DIRECCION','ADMINISTRADOR','SECRETARIA','APODERADO')")
+  @Operation(summary = "Descargar constancia oficial por tipo (ESTUDIOS, VACANTE, NO_ADEUDO)")
+  public org.springframework.http.ResponseEntity<byte[]> descargarConstanciaPorTipo(
+      @PathVariable @Positive Long id,
+      @RequestParam(name = "tipo", defaultValue = "ESTUDIOS") String tipo) {
+    byte[] bytes = constanciaService.generarConstanciaPorTipoPdf(id, tipo);
+    String slug = tipo == null ? "estudios" : tipo.trim().toLowerCase(java.util.Locale.ROOT);
+    return org.springframework.http.ResponseEntity.ok()
+        .contentType(org.springframework.http.MediaType.APPLICATION_PDF)
+        .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+            "attachment; filename=constancia-" + slug + "-" + id + ".pdf")
+        .header(org.springframework.http.HttpHeaders.CACHE_CONTROL, "private, no-store")
+        .body(bytes);
+  }
+
+  @GetMapping(value = "/{id}/ficha-pdf", produces = org.springframework.http.MediaType.APPLICATION_PDF_VALUE)
+  @PreAuthorize("hasAnyRole('DIRECCION','ADMINISTRADOR','SECRETARIA')")
+  @Operation(summary = "Descargar ficha completa de matrícula en PDF")
+  public org.springframework.http.ResponseEntity<byte[]> descargarFichaPdf(@PathVariable @Positive Long id) {
+    byte[] bytes = constanciaService.generarFichaPdf(id);
+    return org.springframework.http.ResponseEntity.ok()
+        .contentType(org.springframework.http.MediaType.APPLICATION_PDF)
+        .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+            "attachment; filename=ficha-matricula-" + id + ".pdf")
         .header(org.springframework.http.HttpHeaders.CACHE_CONTROL, "private, no-store")
         .body(bytes);
   }
@@ -156,6 +208,33 @@ public class MatriculaController {
   @Operation(summary = "matriculas.listarEstudianteIdsMatriculados")
   public List<Long> listarEstudianteIdsMatriculados(@PathVariable @Positive Short anioLectivoId) {
     return matriculas.listarEstudianteIdsMatriculados(anioLectivoId);
+  }
+
+  @PostMapping("/{id}/cambiar-seccion")
+  @PreAuthorize("hasAnyRole('DIRECCION','ADMINISTRADOR','SECRETARIA')")
+  @Operation(summary = "Cambiar internamente de sección/aula liberando vacante y registrando historial")
+  public MatriculaResponseDto cambiarSeccion(
+      @PathVariable @Positive Long id,
+      @Valid @RequestBody com.colegio.shuji.matricula.application.dto.in.CambiarSeccionMatriculaRequestDto r,
+      @org.springframework.security.core.annotation.AuthenticationPrincipal
+          com.colegio.shuji.config.security.UserPrincipal principal) {
+    return cambioSeccionService.cambiarSeccion(id, r, principal != null ? principal.getId() : null);
+  }
+
+  @GetMapping("/{id}/historial-secciones")
+  @PreAuthorize("hasAnyRole('DIRECCION','ADMINISTRADOR','SECRETARIA')")
+  @Operation(summary = "Listar historial de cambios internos de sección para una matrícula")
+  public List<com.colegio.shuji.matricula.application.dto.out.HistorialCambioSeccionResponseDto>
+      historialSeccionesPorMatricula(@PathVariable @Positive Long id) {
+    return cambioSeccionService.listarHistorial(id);
+  }
+
+  @GetMapping("/historial-secciones")
+  @PreAuthorize("hasAnyRole('DIRECCION','ADMINISTRADOR','SECRETARIA')")
+  @Operation(summary = "Listar historial general de cambios internos de sección")
+  public List<com.colegio.shuji.matricula.application.dto.out.HistorialCambioSeccionResponseDto>
+      historialSeccionesGeneral() {
+    return cambioSeccionService.listarHistorial(null);
   }
 
   @PostMapping("/reservas/liberar")

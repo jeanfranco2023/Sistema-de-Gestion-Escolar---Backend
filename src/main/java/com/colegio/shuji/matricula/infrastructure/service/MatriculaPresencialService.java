@@ -118,6 +118,7 @@ public class MatriculaPresencialService {
   }
 
   public MatriculaPresencialResponseDto registrar(RegistrarMatriculaPresencialRequestDto r) {
+    validarDocumentosDistintos(r);
     validarArchivos(r);
     var importe = importeEfectivo();
     exigir(r.getMontoEfectivo() != null && r.getMontoEfectivo().compareTo(importe) == 0,
@@ -276,6 +277,7 @@ public class MatriculaPresencialService {
   }
 
   public PagoEnLinea iniciarPagoEnLinea(RegistrarMatriculaPresencialRequestDto r) {
+    validarDocumentosDistintos(r);
     validarArchivos(r);
     var anio = validarAnio(r);
     var seccion = validarSeccion(r);
@@ -646,6 +648,14 @@ public class MatriculaPresencialService {
       return HexFormat.of().formatHex(digest.digest(token.getBytes(StandardCharsets.UTF_8)));
     } catch (NoSuchAlgorithmException ex) {
       throw new IllegalStateException("SHA-256 no está disponible", ex);
+    }
+  }
+
+  private void validarDocumentosDistintos(RegistrarMatriculaPresencialRequestDto r) {
+    if (r.getNumeroDocumentoEstudiante() != null
+        && r.getNumeroDocumentoApoderado() != null
+        && r.getNumeroDocumentoEstudiante().trim().equals(r.getNumeroDocumentoApoderado().trim())) {
+      throw new BusinessException("El DNI del apoderado no puede ser igual al DNI del estudiante.");
     }
   }
 }

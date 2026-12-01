@@ -49,9 +49,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class UsuarioService implements GestionUsuarioUseCase {
 
-  private static final Set<String> ROLES_OPERATIVOS_SECRETARIA = Set.of("DOCENTE", "AUXILIAR", "TUTOR");
+  private static final Set<String> ROLES_OPERATIVOS_SECRETARIA =
+      Set.of("DOCENTE", "AUXILIAR", "TUTOR", "APODERADO");
   private static final Set<String> ROLES_INSTITUCIONALES_DIRECCION =
-      Set.of("DIRECCION", "SECRETARIA", "DOCENTE", "AUXILIAR", "TUTOR");
+      Set.of("DIRECCION", "SECRETARIA", "DOCENTE", "AUXILIAR", "TUTOR", "APODERADO");
   private static final Set<String> ESTADOS_LABORALES_VALIDOS =
       Set.of("ACTIVO", "SUSPENDIDO", "CESADO", "INACTIVO");
 
@@ -333,11 +334,7 @@ public class UsuarioService implements GestionUsuarioUseCase {
               .filter(s -> !s.isBlank())
               .collect(Collectors.toCollection(LinkedHashSet::new));
       if (rolesObjetivo.isEmpty()) {
-        throw new ReglaNegocioException("Debe mantener al menos un rol institucional.");
-      }
-      if (rolesObjetivo.contains("APODERADO") && !rolesActuales.contains("APODERADO")) {
-        throw new ReglaNegocioException(
-            "El rol APODERADO solo se asigna automáticamente desde matrícula.");
+        throw new ReglaNegocioException("Debe mantener al menos un rol asignado.");
       }
       validarJerarquiaActorSobreRoles(rolesObjetivo);
 

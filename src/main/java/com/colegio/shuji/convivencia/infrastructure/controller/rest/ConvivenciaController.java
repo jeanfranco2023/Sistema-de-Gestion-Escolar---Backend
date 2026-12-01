@@ -42,7 +42,7 @@ public class ConvivenciaController {
   }
 
   @PostMapping("/incidencias")
-  @PreAuthorize("hasRole('TUTOR')")
+  @PreAuthorize("hasAnyRole('TUTOR','DOCENTE')")
   @Operation(summary = "registro.registrar")
   public IncidenciaResponseDto registrarIncidencia(@Valid @RequestBody RegistrarIncidenciaRequestDto r) {
     return registro.registrar(r);
