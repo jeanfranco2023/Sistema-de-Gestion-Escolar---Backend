@@ -36,6 +36,7 @@ public class GeminiDocumentoMatriculaAdapter implements GeminiDocumentoMatricula
   private final String apiBaseUrl;
   private final ObjectMapper json;
 
+  @org.springframework.beans.factory.annotation.Autowired
   public GeminiDocumentoMatriculaAdapter(
       @Value("${app.matricula-publica.gemini.api-key:}") String apiKey,
       @Value("${app.matricula-publica.gemini.api-keys:}") String configuredApiKeys,
