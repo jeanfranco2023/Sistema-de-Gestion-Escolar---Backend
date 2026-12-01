@@ -51,7 +51,7 @@ public class GestionEscolarIntegralService {
                    j.respuesta_revision AS "respuestaRevision",
                    j.creado_en AS "creadoEn",
                    TRIM(COALESCE(e.apellido_paterno_estudiante,'') || ' ' || COALESCE(e.apellido_materno_estudiante,'') || ', ' || COALESCE(e.nombres_estudiante,'')) AS "estudianteNombre",
-                   TRIM(COALESCE(g.nombre,'') || ' ' || COALESCE(s.letra,'')) AS "seccionLabel"
+                   TRIM(COALESCE(g.nombre_grado,'') || ' ' || COALESCE(s.letra,'')) AS "seccionLabel"
             FROM public.justificaciones_apoderado j
             JOIN public.matriculas m ON m.id = j.matricula_id
             JOIN public.estudiantes e ON e.id = m.estudiante_id
