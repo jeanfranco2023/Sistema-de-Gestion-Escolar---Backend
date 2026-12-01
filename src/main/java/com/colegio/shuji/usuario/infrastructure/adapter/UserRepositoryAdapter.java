@@ -52,7 +52,12 @@ public class UserRepositoryAdapter implements UserRepositoryPort {
 
   @Override
   public Optional<Usuario> findByUsernameOrEmail(String usernameOrEmail) {
-    return jpaUsuarioRepository.findByUsernameOrEmail(usernameOrEmail).map(userMapper::toDomain);
+    // Busqueda determinista: primero por correo exacto y, si no hay, por nombre de usuario.
+    // Evita NonUniqueResultException cuando el username de una cuenta coincide con el correo de otra.
+    return jpaUsuarioRepository
+        .findByEmail(usernameOrEmail)
+        .or(() -> jpaUsuarioRepository.findByUsername(usernameOrEmail))
+        .map(userMapper::toDomain);
   }
 
   @Override
