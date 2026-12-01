@@ -77,11 +77,9 @@ public class CambioSeccionService {
           "El cambio interno de sección solo está permitido entre secciones del mismo grado.");
     }
 
-    destino.ocuparVacante();
-    origen.liberarVacante();
-
-    secciones.guardar(origen);
-    secciones.guardar(destino);
+    // El trigger trg_gestionar_vacante_matricula ajusta vacantes_ocupadas (origen -1, destino +1)
+    // al cambiar seccion_id; ajustarlas tambien aqui las contaba dos veces.
+    destino.verificarCupo();
 
     matricula.cambiarSeccion(destinoId);
     Matricula guardada = matriculas.guardar(matricula);

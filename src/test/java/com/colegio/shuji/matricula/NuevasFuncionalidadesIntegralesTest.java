@@ -81,8 +81,8 @@ class NuevasFuncionalidadesIntegralesTest {
     service.cambiarSeccion(
         10L, new CambiarSeccionMatriculaRequestDto(2, "Cambio solicitado por padre", null), 99L);
 
-    assertThat(origen.getVacantesOcupadas()).isEqualTo((short) 24);
-    assertThat(destino.getVacantesOcupadas()).isEqualTo((short) 11);
+    assertThat(origen.getVacantesOcupadas()).isEqualTo((short) 25); // el trigger de la BD ajusta los contadores
+    assertThat(destino.getVacantesOcupadas()).isEqualTo((short) 10);
     assertThat(mat.getSeccionId()).isEqualTo(2);
     verify(jdbc).update(anyString(), any(), any(), anyInt(), anyInt(), anyString(), any(), any());
   }

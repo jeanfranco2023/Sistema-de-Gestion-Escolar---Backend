@@ -145,13 +145,11 @@ public class MatriculaService implements ProcesarMatriculaUseCase, LiberarReserv
       case TRASLADADO -> {
         exigir(m.getEstadoMatricula() == EstadoMatricula.MATRICULADO,
             "Solo una matrícula confirmada puede registrarse como trasladada");
-        liberarVacanteDeSeccion(m.getSeccionId());
         m.trasladar(motivo);
       }
       case RETIRADO -> {
         exigir(m.getEstadoMatricula() == EstadoMatricula.MATRICULADO,
             "Solo un estudiante matriculado puede registrarse como retirado");
-        liberarVacanteDeSeccion(m.getSeccionId());
         m.retirar(motivo);
       }
       case CANCELADA -> {
@@ -179,18 +177,6 @@ public class MatriculaService implements ProcesarMatriculaUseCase, LiberarReserv
     }
 
     return mapper.toResponse(matriculas.guardar(m));
-  }
-
-  private void liberarVacanteDeSeccion(Integer seccionId) {
-    if (seccionId == null || secciones == null) {
-      return;
-    }
-    var secOpt = secciones.bloquearPorId(seccionId);
-    if (secOpt != null && secOpt.isPresent()) {
-      Seccion seccion = secOpt.get();
-      seccion.liberarVacante();
-      secciones.guardar(seccion);
-    }
   }
 
   private void validarEdadParaSeccion(Estudiante estudiante, Seccion seccion, Short anioNumero) {
