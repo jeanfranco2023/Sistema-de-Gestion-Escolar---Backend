@@ -7,8 +7,10 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.colegio.shuji.matricula.application.dto.out.MatriculaResponseDto;
 import com.colegio.shuji.matricula.application.port.in.LiberarReservasVencidasUseCase;
 import com.colegio.shuji.matricula.application.port.in.ProcesarMatriculaUseCase;
 import com.colegio.shuji.matricula.domain.enums.EstadoMatricula;
@@ -20,6 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.security.web.access.ExceptionTranslationFilter;
@@ -62,6 +65,26 @@ class MatriculaControllerRolesTest {
   @WithMockUser(roles = "APODERADO")
   void apoderadoNoPuedeBuscarExpedientesInstitucionales() throws Exception {
     mvc.perform(get("/api/v1/matriculas/buscar")).andExpect(status().isForbidden());
+  }
+
+  @Test
+  @WithMockUser(roles = "DIRECCION")
+  void direccionPuedeCambiarEstadoDeMatricula() throws Exception {
+    when(matriculas.cambiarEstado(any(), any())).thenReturn(mock(MatriculaResponseDto.class));
+    mvc.perform(patch("/api/v1/matriculas/15/estado")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"estado\":\"RETIRADO\",\"motivo\":\"Retiro solicitado por apoderado\"}"))
+        .andExpect(status().isOk());
+    verify(matriculas).cambiarEstado(any(), any());
+  }
+
+  @Test
+  @WithMockUser(roles = "APODERADO")
+  void apoderadoNoPuedeCambiarEstadoDeMatricula() throws Exception {
+    mvc.perform(patch("/api/v1/matriculas/15/estado")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"estado\":\"RETIRADO\",\"motivo\":\"Intento no autorizado\"}"))
+        .andExpect(status().isForbidden());
   }
 
   @Configuration

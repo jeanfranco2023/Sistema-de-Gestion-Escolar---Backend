@@ -157,7 +157,7 @@ public class MatriculaController {
   }
 
   @PatchMapping("/{id}/estado")
-  @PreAuthorize("hasAnyRole('SECRETARIA','ADMINISTRADOR')")
+  @PreAuthorize("hasAnyRole('DIRECCION','SECRETARIA','ADMINISTRADOR')")
   @Operation(summary = "matriculas.cambiarEstado")
   public MatriculaResponseDto cambiarEstado(
       @PathVariable @Positive Long id,
