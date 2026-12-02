@@ -23,4 +23,8 @@ public interface CuentaApoderadoPort {
       String telefono,
       String direccion
   );
+
+  default java.util.Optional<String> buscarCorreoPrincipalPorDni(String numeroDocumento) {
+    return java.util.Optional.empty();
+  }
 }

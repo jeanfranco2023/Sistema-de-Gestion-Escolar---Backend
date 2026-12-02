@@ -308,6 +308,14 @@ public class SolicitudMatriculaPublicaController {
     return documentoHtml("ficha-matricula-" + id + ".html", solicitudes.generarFichaMatriculaHtml(id, token));
   }
 
+  @GetMapping("/public/verificar-correo-apoderado")
+  @PreAuthorize("permitAll()")
+  public java.util.Map<String, Object> verificarCorreoApoderado(
+      @RequestParam String dni,
+      @RequestParam(required = false) String email) {
+    return solicitudes.verificarCorreoAsociadoApoderado(dni, email);
+  }
+
   @GetMapping("/admin")
   @PreAuthorize("hasAnyRole('DIRECCION','ADMINISTRADOR','SECRETARIA')")
   public List<SolicitudMatriculaPublicaAdminResponseDto> listarAdmin() {

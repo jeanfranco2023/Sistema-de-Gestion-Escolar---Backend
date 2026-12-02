@@ -99,7 +99,9 @@ public class PortalFamiliarController {
 
   @org.springframework.web.bind.annotation.PostMapping("/hijos/{matriculaId}/enviar-resumen-semanal")
   @PreAuthorize("hasAnyRole('APODERADO','DIRECCION','ADMINISTRADOR')")
-  public java.util.Map<String, String> enviarResumenSemanal(@PathVariable Long matriculaId) {
-    return java.util.Map.of("mensaje", detalleService.enviarResumenSemanalCorreo(matriculaId));
+  public java.util.Map<String, String> enviarResumenSemanal(
+      @PathVariable Long matriculaId,
+      @org.springframework.web.bind.annotation.RequestParam(required = false) String seccion) {
+    return java.util.Map.of("mensaje", detalleService.enviarResumenSemanalCorreo(matriculaId, seccion));
   }
 }

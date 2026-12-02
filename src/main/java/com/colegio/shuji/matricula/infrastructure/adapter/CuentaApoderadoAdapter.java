@@ -34,6 +34,18 @@ public class CuentaApoderadoAdapter implements CuentaApoderadoPort {
   private final PasswordHashPort passwordEncoder;
 
   @Override
+  @Transactional(readOnly = true)
+  public Optional<String> buscarCorreoPrincipalPorDni(String numeroDocumento) {
+    if (numeroDocumento == null || numeroDocumento.isBlank()) {
+      return Optional.empty();
+    }
+    return usuarioRepository
+        .findByDni(numeroDocumento.trim())
+        .map(UsuarioEntity::getEmail)
+        .filter(e -> e != null && !e.isBlank());
+  }
+
+  @Override
   @Transactional(propagation = Propagation.REQUIRES_NEW)
   public CredencialesApoderado asegurarCuentaApoderado(
       String numeroDocumento,
@@ -64,15 +76,39 @@ public class CuentaApoderadoAdapter implements CuentaApoderadoPort {
 
     if (usuarioOpt.isPresent()) {
       UsuarioEntity usuario = usuarioOpt.get();
-      if (!emailNorm.equalsIgnoreCase(usuario.getEmail())
-          || (usuario.getDni() != null && !usuario.getDni().isBlank() && !usuario.getDni().equals(dniNorm))
-          || (usuario.getRoles() != null && usuario.getRoles().stream().anyMatch(
-              rol -> !"APODERADO".equalsIgnoreCase(rol.getCodigo()) && !"ROL_APODERADO".equalsIgnoreCase(rol.getCodigo())))) {
+      boolean dniIncompatible =
+          usuario.getDni() != null
+              && !usuario.getDni().isBlank()
+              && dniNorm != null
+              && !usuario.getDni().equals(dniNorm);
+      boolean mismoEmail = emailNorm.equalsIgnoreCase(usuario.getEmail());
+      boolean mismoDni =
+          dniNorm != null
+              && usuario.getDni() != null
+              && !usuario.getDni().isBlank()
+              && usuario.getDni().equals(dniNorm);
+
+      // Si el DNI registrado en la cuenta no coincide con el DNI del apoderado,
+      // o si no coincide ni el correo ni el DNI, se rechaza por identidad incompatible.
+      if (dniIncompatible || (!mismoEmail && !mismoDni)) {
         log.warn("Se omitió la vinculación de una cuenta de apoderado con identidad incompatible");
         return null;
       }
-      log.info("Usuario existente encontrado para apoderado (ID: {}, username: {}, email: {})",
-          usuario.getId(), usuario.getUsername(), usuario.getEmail());
+
+      boolean esPersonalInstitucional =
+          usuario.getRoles() != null
+              && usuario.getRoles().stream()
+                  .anyMatch(
+                      rol ->
+                          !"APODERADO".equalsIgnoreCase(rol.getCodigo())
+                              && !"ROL_APODERADO".equalsIgnoreCase(rol.getCodigo()));
+      log.info(
+          "Usuario existente vinculado como apoderado (ID: {}, username: {}, emailPrincipal: {}, multiRol: {}, correoAlternoEnMatricula: {})",
+          usuario.getId(),
+          usuario.getUsername(),
+          usuario.getEmail(),
+          esPersonalInstitucional,
+          !mismoEmail);
 
       boolean teniaRol = usuario.getRoles() != null && usuario.getRoles().stream()
           .anyMatch(r -> "APODERADO".equalsIgnoreCase(r.getCodigo()) || "ROL_APODERADO".equalsIgnoreCase(r.getCodigo()));
@@ -87,8 +123,10 @@ public class CuentaApoderadoAdapter implements CuentaApoderadoPort {
         usuario.setDni(dniNorm);
       }
 
+      // Nunca se modifica el correo principal del usuario existente.
+      // Solo se regenera clave temporal si es cuenta exclusiva de apoderado, mismo email y aún debe cambiar clave.
       String passwordTemporal = null;
-      if (Boolean.TRUE.equals(usuario.getDebeCambiarPassword())) {
+      if (mismoEmail && !esPersonalInstitucional && Boolean.TRUE.equals(usuario.getDebeCambiarPassword())) {
         passwordTemporal = generarPasswordTemporal();
         usuario.setUsuarioPassword(passwordEncoder.encode(passwordTemporal));
       }

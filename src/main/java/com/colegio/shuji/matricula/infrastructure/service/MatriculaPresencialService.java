@@ -154,6 +154,8 @@ public class MatriculaPresencialService {
     String passwordTemporal = null;
     boolean esCuentaNueva = false;
     String usernameApoderado = null;
+    String correoFinalApoderado = r.getEmailApoderado().trim();
+    boolean correoBaseConservado = false;
     if (cuentaApoderadoPort != null && apoderado.getEmail() != null && !apoderado.getEmail().isBlank()) {
       try {
         var creds = cuentaApoderadoPort.asegurarCuentaApoderado(
@@ -166,6 +168,13 @@ public class MatriculaPresencialService {
             apoderado.getDireccion());
         if (creds != null) {
           apoderado.setUsuarioId(creds.usuarioId());
+          if (creds.email() != null && !creds.email().isBlank()) {
+            if (!creds.email().equalsIgnoreCase(correoFinalApoderado)) {
+              correoBaseConservado = true;
+            }
+            correoFinalApoderado = creds.email().trim();
+            apoderado.setEmail(correoFinalApoderado);
+          }
           apoderados.saveAndFlush(apoderado);
           passwordTemporal = creds.passwordTemporal();
           esCuentaNueva = creds.esNuevaCuenta();
@@ -221,6 +230,7 @@ public class MatriculaPresencialService {
     solicitud.setEstudianteId(estudiante.getId());
     solicitud.setApoderadoId(apoderado.getId());
     solicitud.setMatriculaId(matricula.getId());
+    solicitud.setEmailApoderado(correoFinalApoderado);
     guardarExpediente(solicitud, r);
     if (constancia != null && !constancia.isEmpty()) {
       guardarEvidenciaArchivo(solicitudId, TipoDocumentoSolicitud.CONSTANCIA_PAGO, constancia);
@@ -254,10 +264,18 @@ public class MatriculaPresencialService {
     if (correoSeguimiento != null) {
       byte[] privado = passwordTemporal == null ? pdf : pdfAdapter.generarPdf(pdfDto, usernameApoderado, passwordTemporal);
       correoSeguimiento.enviarCredencialesMatricula(
-          r.getEmailApoderado().trim(), nombreApoderado, nombreEstudiante, passwordTemporal,
+          correoFinalApoderado, nombreApoderado, nombreEstudiante, passwordTemporal,
           detalleAcademico, comprobanteCodigo, solicitudId, tokenSeguimiento, privado,
           "Constancia_Matricula_" + comprobanteCodigo + ".pdf");
     }
+
+    String mensajeConfirmacion =
+        "Matrícula presencial registrada con éxito. Se emitió el comprobante " + comprobanteCodigo
+            + (correoBaseConservado
+                ? ". El usuario ya tiene un correo asociado ("
+                    + correoFinalApoderado
+                    + ") y se mantendrá ese correo base para su acceso y notificaciones."
+                : "");
 
     return new MatriculaPresencialResponseDto(
         matricula.getId(),
@@ -269,10 +287,10 @@ public class MatriculaPresencialService {
         "EFECTIVO - CAJA",
         OffsetDateTime.now(ZoneOffset.UTC),
         usernameApoderado != null ? usernameApoderado : apoderado.getEmail(),
-        r.getEmailApoderado().trim(),
+        correoFinalApoderado,
         esCuentaNueva,
         Base64.getEncoder().encodeToString(pdf),
-        "Matrícula presencial registrada con éxito. Se emitió el comprobante " + comprobanteCodigo
+        mensajeConfirmacion
     );
   }
 

@@ -121,24 +121,60 @@ class CuentaApoderadoAdapterTest {
   }
 
   @Test
-  @DisplayName("No emite una contraseña temporal si el correo no coincide con el de la cuenta")
-  void protegeCuentaExistenteSiElCorreoNoCoincide() {
+  @DisplayName("Si coincide el DNI con otro correo, asigna rol APODERADO sin modificar correo principal ni resetear clave")
+  void vinculaPorDniConOtroCorreoSinModificarCorreoPrincipalNiClave() {
+    RolEntity rolDocente = RolEntity.builder().id((short) 3).codigo("DOCENTE").nombre("Docente").build();
     UsuarioEntity existente = UsuarioEntity.builder()
         .id(77L)
-        .username("apod_76543210")
-        .email("otro_correo@example.test")
+        .username("docente_76543210")
+        .email("docente_principal@shuji.edu.pe")
         .dni("76543210")
         .usuarioPassword("hash_anterior")
         .debeCambiarPassword(true)
-        .roles(new HashSet<>())
+        .roles(new HashSet<>(Set.of(rolDocente)))
         .build();
 
-    when(usuarioRepository.findByEmail("padre@example.test")).thenReturn(Optional.empty());
+    when(usuarioRepository.findByEmail("padre_personal@gmail.com")).thenReturn(Optional.empty());
     when(usuarioRepository.findByDni("76543210")).thenReturn(Optional.of(existente));
+    when(usuarioRepository.save(any(UsuarioEntity.class))).thenReturn(existente);
 
     var resultado = adapter.asegurarCuentaApoderado(
         "76543210",
-        "padre@example.test",
+        "padre_personal@gmail.com",
+        "Carlos",
+        "Mendoza",
+        "Perez",
+        "987654321",
+        "Av. Siempre Viva 123");
+
+    assertNotNull(resultado);
+    assertEquals(77L, resultado.usuarioId());
+    assertEquals("docente_principal@shuji.edu.pe", resultado.email());
+    assertEquals("docente_principal@shuji.edu.pe", existente.getEmail());
+    assertNull(resultado.passwordTemporal());
+    assertEquals("hash_anterior", existente.getUsuarioPassword());
+    assertTrue(existente.getRoles().contains(rolDocente));
+    assertTrue(existente.getRoles().contains(rolApoderado));
+  }
+
+  @Test
+  @DisplayName("Rechaza vinculación si coincide el correo pero el DNI pertenece a otra persona")
+  void rechazaVinculacionSiDniNoCoincide() {
+    UsuarioEntity existente = UsuarioEntity.builder()
+        .id(78L)
+        .username("otro_usuario")
+        .email("compartido@example.test")
+        .dni("11111111")
+        .usuarioPassword("hash_anterior")
+        .debeCambiarPassword(false)
+        .roles(new HashSet<>())
+        .build();
+
+    when(usuarioRepository.findByEmail("compartido@example.test")).thenReturn(Optional.of(existente));
+
+    var resultado = adapter.asegurarCuentaApoderado(
+        "76543210",
+        "compartido@example.test",
         "Carlos",
         "Mendoza",
         "Perez",
@@ -148,6 +184,41 @@ class CuentaApoderadoAdapterTest {
     assertNull(resultado);
     assertEquals("hash_anterior", existente.getUsuarioPassword());
     assertTrue(existente.getRoles().isEmpty());
+  }
+
+  @Test
+  @DisplayName("Agrega rol APODERADO a un docente/trabajador existente con mismo email y DNI sin resetear clave")
+  void agregaRolApoderadoADocenteExistenteConMismoEmailYDniSinResetearClave() {
+    RolEntity rolDocente = RolEntity.builder().id((short) 3).codigo("DOCENTE").nombre("Docente").build();
+    UsuarioEntity docente = UsuarioEntity.builder()
+        .id(88L)
+        .username("docente.carlos")
+        .email("carlos.docente@shuji.edu.pe")
+        .dni("76543210")
+        .usuarioPassword("hash_docente_seguro")
+        .debeCambiarPassword(true)
+        .roles(new HashSet<>(Set.of(rolDocente)))
+        .build();
+
+    when(usuarioRepository.findByEmail("carlos.docente@shuji.edu.pe")).thenReturn(Optional.of(docente));
+    when(usuarioRepository.save(any(UsuarioEntity.class))).thenReturn(docente);
+
+    var resultado = adapter.asegurarCuentaApoderado(
+        "76543210",
+        "carlos.docente@shuji.edu.pe",
+        "Carlos",
+        "Mendoza",
+        "Perez",
+        "987654321",
+        "Av. Siempre Viva 123");
+
+    assertNotNull(resultado);
+    assertEquals(88L, resultado.usuarioId());
+    assertFalse(resultado.esNuevaCuenta());
+    assertNull(resultado.passwordTemporal());
+    assertEquals("hash_docente_seguro", docente.getUsuarioPassword());
+    assertTrue(docente.getRoles().contains(rolDocente));
+    assertTrue(docente.getRoles().contains(rolApoderado));
   }
 
   @Test

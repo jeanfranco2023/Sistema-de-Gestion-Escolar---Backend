@@ -375,22 +375,37 @@ public class PortalFamiliarDetalleService {
   }
 
   public String enviarResumenSemanalCorreo(Long matriculaId) {
+    return enviarResumenSemanalCorreo(matriculaId, null);
+  }
+
+  public String enviarResumenSemanalCorreo(Long matriculaId, String seccionSolicitada) {
     Matricula m = autorizarHijo(matriculaId);
-    var info =
+    String seccion = PortalFamiliarCorreoHtmlBuilder.normalizarSeccion(seccionSolicitada);
+
+    var cabecera =
         jdbcTemplate.queryForMap(
             """
             SELECT TRIM(COALESCE(e.nombres_estudiante,'') || ' ' || COALESCE(e.apellido_paterno_estudiante,'') || ' ' || COALESCE(e.apellido_materno_estudiante,'')) AS estudiante,
-                   (SELECT COUNT(1) FROM public.asistencias_aula aa WHERE aa.matricula_id = m.id AND aa.estado = 'PRESENTE') AS presentes,
-                   (SELECT COUNT(1) FROM public.asistencias_aula aa WHERE aa.matricula_id = m.id AND aa.estado = 'TARDANZA') AS tardanzas,
-                   (SELECT COUNT(1) FROM public.asistencias_aula aa WHERE aa.matricula_id = m.id AND aa.estado IN ('FALTA_JUSTIFICADA','FALTA_INJUSTIFICADA')) AS faltas,
-                   (SELECT COUNT(1) FROM public.salidas_estudiantes se WHERE se.matricula_id = m.id) AS salidas,
-                   (SELECT COUNT(1) FROM public.incidencias_conductuales ic WHERE ic.matricula_id = m.id) AS incidencias,
-                   (SELECT COUNT(1) FROM public.obligaciones_pago op WHERE op.matricula_id = m.id AND op.saldo_pendiente > 0) AS cuotas_pendientes
+                   TRIM(COALESCE(g.nombre_grado,'') || ' ' || COALESCE(s.letra,'')) AS seccion_label,
+                   COALESCE(al.anio::text, '') AS anio,
+                   COALESCE(m.estado_matricula::text, '') AS estado_matricula
             FROM public.matriculas m
             JOIN public.estudiantes e ON e.id = m.estudiante_id
+            LEFT JOIN public.secciones s ON s.id = m.seccion_id
+            LEFT JOIN public.grados g ON g.id = s.grado_id
+            LEFT JOIN public.anios_lectivos al ON al.id = m.anio_lectivo_id
             WHERE m.id = ?
             """,
             m.getId());
+
+    String estudiante = String.valueOf(cabecera.getOrDefault("estudiante", "su hijo(a)"));
+    String seccionLabel = String.valueOf(cabecera.getOrDefault("seccion_label", "—"));
+    String anioLabel = String.valueOf(cabecera.getOrDefault("anio", "—"));
+    String codigoMat = "MAT-" + anioLabel + "-" + m.getId();
+    String estadoMat = String.valueOf(cabecera.getOrDefault("estado_matricula", "MATRICULADO"));
+    var datosEst =
+        new PortalFamiliarCorreoHtmlBuilder.DatosEstudiante(
+            estudiante, seccionLabel, anioLabel, codigoMat);
 
     List<String> correos =
         jdbcTemplate.query(
@@ -404,35 +419,254 @@ public class PortalFamiliarDetalleService {
             (rs, rowNum) -> rs.getString("correo"),
             m.getEstudianteId());
 
-    String estudiante = String.valueOf(info.getOrDefault("estudiante", "su hijo(a)"));
-    if (correoRapido != null) {
-      String html =
-          "<h3>Resumen Escolar — "
-              + estudiante
-              + "</h3>"
-              + "<ul>"
-              + "<li><strong>Asistencias presentes:</strong> "
-              + info.get("presentes")
-              + "</li>"
-              + "<li><strong>Tardanzas:</strong> "
-              + info.get("tardanzas")
-              + "</li>"
-              + "<li><strong>Faltas registradas:</strong> "
-              + info.get("faltas")
-              + "</li>"
-              + "<li><strong>Salidas anticipadas/extracurriculares:</strong> "
-              + info.get("salidas")
-              + "</li>"
-              + "<li><strong>Incidencias de convivencia:</strong> "
-              + info.get("incidencias")
-              + "</li>"
-              + "<li><strong>Cuotas pendientes:</strong> "
-              + info.get("cuotas_pendientes")
-              + "</li>"
-              + "</ul>";
-      correoRapido.enviarLoteParalelo(correos, "Resumen Escolar — " + estudiante, html);
+    String asunto;
+    String mensajeRespuesta;
+    String html;
+
+    switch (seccion) {
+      case "HORARIO" -> {
+        var horario = horarioHijo(matriculaId);
+        var docentes = docentesHijo(matriculaId);
+        asunto = "Horario Escolar y Plana Docente — " + estudiante;
+        mensajeRespuesta = "Horario escolar y plana docente enviados a tu correo.";
+        html =
+            PortalFamiliarCorreoHtmlBuilder.construirPlantilla(
+                datosEst,
+                "Horario y Docentes",
+                "Horario Escolar y Plana Docente",
+                "Distribución semanal de clases, aulas, docentes titulares y suplencias activas.",
+                PortalFamiliarCorreoHtmlBuilder.cuerpoHorarioYDocentes(horario, docentes));
+      }
+      case "NOTAS" -> {
+        var calificaciones = consultarCalificacionesCorreo(m.getId());
+        asunto = "Notas y Evolución Académica CNEB — " + estudiante;
+        mensajeRespuesta = "Reporte de notas y evolución CNEB enviado a tu correo.";
+        html =
+            PortalFamiliarCorreoHtmlBuilder.construirPlantilla(
+                datosEst,
+                "Notas CNEB",
+                "Notas y Evolución Académica",
+                "Resumen de logros cualitativos (AD, A, B, C) y detalle por competencia.",
+                PortalFamiliarCorreoHtmlBuilder.cuerpoNotas(calificaciones));
+      }
+      case "ASISTENCIA" -> {
+        var kpis = consultarKpisAsistenciaYResumen(m.getId());
+        var ultimas = consultarUltimasAsistenciasCorreo(m.getId());
+        var salidas = salidasHijo(matriculaId);
+        asunto = "Asistencia Escolar y Salidas — " + estudiante;
+        mensajeRespuesta = "Reporte de asistencia y salidas enviado a tu correo.";
+        html =
+            PortalFamiliarCorreoHtmlBuilder.construirPlantilla(
+                datosEst,
+                "Asistencia y Salidas",
+                "Asistencia Escolar y Salidas",
+                "Control de asistencia en aula y registro de retiros autorizados.",
+                PortalFamiliarCorreoHtmlBuilder.cuerpoAsistenciaYSalidas(
+                    toLong(kpis.get("presentes")),
+                    toLong(kpis.get("tardanzas")),
+                    toLong(kpis.get("faltas")),
+                    ultimas,
+                    salidas));
+      }
+      case "INCIDENCIAS" -> {
+        var incidencias = incidenciasHijo(matriculaId);
+        asunto = "Reporte de Convivencia e Incidencias — " + estudiante;
+        mensajeRespuesta = "Reporte de convivencia enviado a tu correo.";
+        html =
+            PortalFamiliarCorreoHtmlBuilder.construirPlantilla(
+                datosEst,
+                "Convivencia Escolar",
+                "Reporte de Convivencia e Incidencias",
+                "Seguimiento formativo e incidencias registradas para el estudiante.",
+                PortalFamiliarCorreoHtmlBuilder.cuerpoIncidencias(incidencias));
+      }
+      case "TRAMITES" -> {
+        var justificaciones = consultarJustificacionesCorreo(m.getId());
+        var citas = consultarCitasCorreo(m.getId());
+        asunto = "Justificaciones y Citas Programadas — " + estudiante;
+        mensajeRespuesta = "Resumen de justificaciones y citas enviado a tu correo.";
+        html =
+            PortalFamiliarCorreoHtmlBuilder.construirPlantilla(
+                datosEst,
+                "Trámites y Citas",
+                "Justificaciones y Citas Programadas",
+                "Estado actualizado de solicitudes de justificación y entrevistas con el colegio.",
+                PortalFamiliarCorreoHtmlBuilder.cuerpoTramites(justificaciones, citas));
+      }
+      case "CALENDARIO" -> {
+        var eventos = consultarCalendarioCorreo(m.getAnioLectivoId());
+        asunto = "Calendario Escolar Institucional — " + estudiante;
+        mensajeRespuesta = "Calendario escolar enviado a tu correo.";
+        html =
+            PortalFamiliarCorreoHtmlBuilder.construirPlantilla(
+                datosEst,
+                "Calendario Escolar",
+                "Agenda y Calendario Escolar",
+                "Fechas oficiales de evaluaciones, reuniones de padres y actividades institucionales.",
+                PortalFamiliarCorreoHtmlBuilder.cuerpoCalendario(eventos));
+      }
+      case "SALUD_CONSTANCIAS" -> {
+        var fichaSalud = consultarFichaSaludCorreo(m.getEstudianteId());
+        var kpis = consultarKpisAsistenciaYResumen(m.getId());
+        asunto = "Ficha de Salud y Constancias — " + estudiante;
+        mensajeRespuesta = "Ficha de salud y estado de constancias enviados a tu correo.";
+        html =
+            PortalFamiliarCorreoHtmlBuilder.construirPlantilla(
+                datosEst,
+                "Salud y Constancias",
+                "Ficha de Salud y Estado de Constancias",
+                "Información médica registrada y situación actual para emisión de constancias.",
+                PortalFamiliarCorreoHtmlBuilder.cuerpoSaludYConstancias(
+                    fichaSalud, estadoMat, toLong(kpis.get("cuotas_pendientes"))));
+      }
+      default -> {
+        var kpis = consultarKpisAsistenciaYResumen(m.getId());
+        asunto = "Resumen Escolar Integral — " + estudiante;
+        mensajeRespuesta = "Resumen escolar enviado al correo del apoderado.";
+        html =
+            PortalFamiliarCorreoHtmlBuilder.construirPlantilla(
+                datosEst,
+                "Resumen Integral",
+                "Resumen Escolar Integral",
+                "Panorama general de asistencia, salidas, convivencia y situación de pagos.",
+                PortalFamiliarCorreoHtmlBuilder.cuerpoResumenGeneral(
+                    toLong(kpis.get("presentes")),
+                    toLong(kpis.get("tardanzas")),
+                    toLong(kpis.get("faltas")),
+                    toLong(kpis.get("salidas")),
+                    toLong(kpis.get("incidencias")),
+                    toLong(kpis.get("cuotas_pendientes"))));
+      }
     }
-    return "Resumen escolar enviado al correo del apoderado.";
+
+    if (correoRapido != null) {
+      correoRapido.enviarLoteParalelo(correos, asunto, html);
+    }
+    return mensajeRespuesta;
+  }
+
+  private java.util.Map<String, Object> consultarKpisAsistenciaYResumen(Long matriculaId) {
+    return jdbcTemplate.queryForMap(
+        """
+        SELECT (SELECT COUNT(1) FROM public.asistencias_aula aa WHERE aa.matricula_id = m.id AND aa.estado = 'PRESENTE') AS presentes,
+               (SELECT COUNT(1) FROM public.asistencias_aula aa WHERE aa.matricula_id = m.id AND aa.estado = 'TARDANZA') AS tardanzas,
+               (SELECT COUNT(1) FROM public.asistencias_aula aa WHERE aa.matricula_id = m.id AND aa.estado IN ('FALTA_JUSTIFICADA','FALTA_INJUSTIFICADA')) AS faltas,
+               (SELECT COUNT(1) FROM public.salidas_estudiantes se WHERE se.matricula_id = m.id) AS salidas,
+               (SELECT COUNT(1) FROM public.incidencias_conductuales ic WHERE ic.matricula_id = m.id) AS incidencias,
+               (SELECT COUNT(1) FROM public.obligaciones_pago op WHERE op.matricula_id = m.id AND op.saldo_pendiente > 0) AS cuotas_pendientes
+        FROM public.matriculas m
+        WHERE m.id = ?
+        """,
+        matriculaId);
+  }
+
+  private List<java.util.Map<String, Object>> consultarCalificacionesCorreo(Long matriculaId) {
+    return jdbcTemplate.queryForList(
+        """
+        SELECT COALESCE(p.nombre_periodo, 'Periodo') AS periodo,
+               COALESCE(ac.nombre_area, '') AS area,
+               COALESCE(c.nombre_competencia, '') AS competencia,
+               cc.calificacion_cualitativa::text AS nota,
+               COALESCE(cc.conclusion_descriptiva, '') AS conclusion
+        FROM public.calificaciones_cneb cc
+        LEFT JOIN public.periodos_academicos p ON p.id = cc.periodo_academico_id
+        LEFT JOIN public.areas_curriculares ac ON ac.id = cc.area_curricular_id
+        LEFT JOIN public.competencias c ON c.id = cc.competencia_id
+        WHERE cc.matricula_id = ?
+        ORDER BY COALESCE(p.numero_periodo, 99) ASC, ac.nombre_area ASC, c.numero_orden ASC
+        LIMIT 120
+        """,
+        matriculaId);
+  }
+
+  private List<java.util.Map<String, Object>> consultarUltimasAsistenciasCorreo(Long matriculaId) {
+    return jdbcTemplate.queryForList(
+        """
+        SELECT aa.fecha_sesion AS fecha,
+               COALESCE(LEFT(aa.hora_registro::text, 5), '') AS hora,
+               aa.estado::text AS estado,
+               COALESCE(aa.motivo_justificacion, CASE WHEN aa.justificada THEN 'Justificada' ELSE '' END) AS motivo
+        FROM public.asistencias_aula aa
+        WHERE aa.matricula_id = ?
+        ORDER BY aa.fecha_sesion DESC, aa.id DESC
+        LIMIT 25
+        """,
+        matriculaId);
+  }
+
+  private List<java.util.Map<String, Object>> consultarJustificacionesCorreo(Long matriculaId) {
+    return jdbcTemplate.queryForList(
+        """
+        SELECT fecha_inasistencia AS "fechaInasistencia",
+               motivo,
+               estado,
+               respuesta_revision AS "respuestaRevision"
+        FROM public.justificaciones_apoderado
+        WHERE matricula_id = ?
+        ORDER BY creado_en DESC, id DESC
+        LIMIT 30
+        """,
+        matriculaId);
+  }
+
+  private List<java.util.Map<String, Object>> consultarCitasCorreo(Long matriculaId) {
+    return jdbcTemplate.queryForList(
+        """
+        SELECT fecha_propuesta AS "fechaPropuesta",
+               destinatario_rol AS "destinatarioRol",
+               motivo,
+               estado,
+               acuerdos_acta AS "acuerdosActa"
+        FROM public.citas_entrevistas
+        WHERE matricula_id = ?
+        ORDER BY fecha_propuesta DESC, id DESC
+        LIMIT 30
+        """,
+        matriculaId);
+  }
+
+  private List<java.util.Map<String, Object>> consultarCalendarioCorreo(Short anioLectivoId) {
+    String sql =
+        """
+        SELECT titulo,
+               tipo_evento AS "tipoEvento",
+               fecha_inicio AS "fechaInicio",
+               fecha_fin AS "fechaFin",
+               descripcion
+        FROM public.eventos_calendario_escolar
+        """;
+    if (anioLectivoId != null) {
+      var delAnio =
+          jdbcTemplate.queryForList(
+              sql + " WHERE anio_lectivo_id = ? ORDER BY fecha_inicio ASC, id ASC LIMIT 40",
+              anioLectivoId);
+      if (!delAnio.isEmpty()) {
+        return delAnio;
+      }
+    }
+    return jdbcTemplate.queryForList(sql + " ORDER BY fecha_inicio ASC, id ASC LIMIT 40");
+  }
+
+  private java.util.Map<String, Object> consultarFichaSaludCorreo(Long estudianteId) {
+    var filas =
+        jdbcTemplate.queryForList(
+            """
+            SELECT grupo_sanguineo AS "grupoSanguineo",
+                   alergias,
+                   medicamentos,
+                   seguro_medico AS "seguroMedico",
+                   contacto_emergencia_nombre AS "contactoEmergenciaNombre",
+                   contacto_emergencia_telefono AS "contactoEmergenciaTelefono",
+                   observaciones
+            FROM public.ficha_salud_estudiante
+            WHERE estudiante_id = ?
+            """,
+            estudianteId);
+    return filas.isEmpty() ? java.util.Map.of() : filas.get(0);
+  }
+
+  private long toLong(Object val) {
+    return val instanceof Number n ? n.longValue() : 0L;
   }
 
   private String recortarHora(String h) {

@@ -866,6 +866,10 @@ public class SolicitudMatriculaPublicaService {
             s.getDireccionApoderado());
         if (creds != null && creds.usuarioId() != null) {
           apoderado.setUsuarioId(creds.usuarioId());
+          if (creds.email() != null && !creds.email().isBlank()) {
+            apoderado.setEmail(creds.email().trim());
+            s.setEmailApoderado(creds.email().trim());
+          }
           apoderado = apoderados.saveAndFlush(apoderado);
           passwordTemporal = creds.passwordTemporal();
           usernameApoderado = creds.username();
@@ -980,6 +984,40 @@ public class SolicitudMatriculaPublicaService {
     }
 
     return respuesta(guardada, null);
+  }
+
+  public java.util.Map<String, Object> verificarCorreoAsociadoApoderado(String dni, String email) {
+    String dniLimpio = dni == null ? "" : dni.trim();
+    String emailLimpio = email == null ? "" : email.trim().toLowerCase(java.util.Locale.ROOT);
+    if (dniLimpio.length() < 8 || cuentaApoderadoPort == null) {
+      return java.util.Map.of("tieneCorreoAsociado", false);
+    }
+    var correoBaseOpt = cuentaApoderadoPort.buscarCorreoPrincipalPorDni(dniLimpio);
+    if (correoBaseOpt.isEmpty()) {
+      return java.util.Map.of("tieneCorreoAsociado", false);
+    }
+    String correoBase = correoBaseOpt.get().trim();
+    if (!emailLimpio.isEmpty() && correoBase.equalsIgnoreCase(emailLimpio)) {
+      return java.util.Map.of("tieneCorreoAsociado", false);
+    }
+    String enmascarado = enmascararCorreo(correoBase);
+    String mensaje =
+        "El usuario con este DNI ya tiene un correo asociado ("
+            + enmascarado
+            + ") y se mantendrá ese correo base para su acceso y notificaciones.";
+    return java.util.Map.of(
+        "tieneCorreoAsociado", true,
+        "correoEnmascarado", enmascarado,
+        "mensaje", mensaje);
+  }
+
+  private String enmascararCorreo(String correo) {
+    int arroba = correo.indexOf('@');
+    if (arroba <= 1) return "***" + (arroba >= 0 ? correo.substring(arroba) : "");
+    String local = correo.substring(0, arroba);
+    String dominio = correo.substring(arroba);
+    int visibles = Math.min(2, local.length());
+    return local.substring(0, visibles) + "***" + dominio;
   }
 
   @Transactional(readOnly = true)
